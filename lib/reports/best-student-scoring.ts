@@ -3,6 +3,12 @@
 // Until an admin saves a configuration the report shows raw metrics only.
 
 export const BEST_STUDENT_SETTINGS_KEY = "best_student_scoring";
+/** "true" | "false". Missing means on, so saving marks alone turns ranking on. */
+export const BEST_STUDENT_ENABLED_KEY = "best_student_scoring_enabled";
+
+export function isBestStudentScoringEnabled(value: string | null | undefined): boolean {
+  return value !== "false";
+}
 
 export interface BestStudentScoring {
   /** Marks per Juz of study completed in the period */

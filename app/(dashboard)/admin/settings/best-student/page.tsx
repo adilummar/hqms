@@ -6,9 +6,12 @@ import { PageHeader } from "@/components/layout/page-header";
 import { BestStudentScoringForm } from "@/components/settings/best-student-scoring-form";
 import {
   BEST_STUDENT_SETTINGS_KEY,
+  BEST_STUDENT_ENABLED_KEY,
   DEFAULT_BEST_STUDENT_SCORING,
+  isBestStudentScoringEnabled,
   parseBestStudentScoring,
 } from "@/lib/reports/best-student-scoring";
+import { BestStudentScoringToggle } from "@/components/settings/best-student-scoring-toggle";
 import Link from "next/link";
 import type { Metadata } from "next";
 
@@ -17,10 +20,12 @@ export const metadata: Metadata = { title: "Best Student Marks | Settings" };
 export default async function BestStudentSettingsPage() {
   await requireRole(["super_admin", "admin"]);
 
-  const row = await db.query.settings.findFirst({
-    where: eq(settings.key, BEST_STUDENT_SETTINGS_KEY),
-  });
+  const [row, enabledRow] = await Promise.all([
+    db.query.settings.findFirst({ where: eq(settings.key, BEST_STUDENT_SETTINGS_KEY) }),
+    db.query.settings.findFirst({ where: eq(settings.key, BEST_STUDENT_ENABLED_KEY) }),
+  ]);
   const saved = parseBestStudentScoring(row?.value);
+  const enabled = isBestStudentScoringEnabled(enabledRow?.value);
 
   return (
     <div>
@@ -33,11 +38,22 @@ export default async function BestStudentSettingsPage() {
           { label: "Best Student Marks" },
         ]}
       />
+      {saved && (
+        <div className="mb-6">
+          <BestStudentScoringToggle initialEnabled={enabled} />
+        </div>
+      )}
       <div className="bg-card border border-border rounded-lg p-5 mb-6">
         {saved ? (
-          <p className="text-xs text-green-700 bg-green-50 border border-green-200 rounded px-3 py-2 mb-4">
-            Configured. The Best Student report ranks students by these marks.
-          </p>
+          enabled ? (
+            <p className="text-xs text-green-700 bg-green-50 border border-green-200 rounded px-3 py-2 mb-4">
+              Configured and on. The Best Student report ranks students by these marks.
+            </p>
+          ) : (
+            <p className="text-xs text-muted-foreground bg-muted border border-border rounded px-3 py-2 mb-4">
+              Configured but turned off. Marks are kept; turn the switch on to rank students again.
+            </p>
+          )
         ) : (
           <p className="text-xs text-amber-700 bg-amber-50 border border-amber-300 rounded px-3 py-2 mb-4">
             Not configured yet. The Best Student report shows raw metrics only. Review the suggested

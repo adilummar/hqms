@@ -8,6 +8,8 @@ import { eq } from "drizzle-orm";
 import Link from "next/link";
 import {
   BEST_STUDENT_SETTINGS_KEY,
+  BEST_STUDENT_ENABLED_KEY,
+  isBestStudentScoringEnabled,
   parseBestStudentScoring,
   computeBestStudentMarks,
 } from "@/lib/reports/best-student-scoring";
@@ -45,11 +47,14 @@ export default async function BestStudentReportPage({ searchParams }: Props) {
     endDate = new Date(refDate.getFullYear(), 11, 31);
   }
 
-  const [rawRows, scoringRow] = await Promise.all([
+  const [rawRows, scoringRow, enabledRow] = await Promise.all([
     getAllStudentsRawMetrics(classId, startDate, endDate),
     db.query.settings.findFirst({ where: eq(settings.key, BEST_STUDENT_SETTINGS_KEY) }),
+    db.query.settings.findFirst({ where: eq(settings.key, BEST_STUDENT_ENABLED_KEY) }),
   ]);
-  const scoring = parseBestStudentScoring(scoringRow?.value);
+  const savedScoring = parseBestStudentScoring(scoringRow?.value);
+  const scoringTurnedOff = !!savedScoring && !isBestStudentScoringEnabled(enabledRow?.value);
+  const scoring = scoringTurnedOff ? null : savedScoring;
 
   // With a saved marks configuration: score every student, sort by total, assign
   // competition ranks (equal totals share a rank). Without one: raw metrics only.
@@ -70,7 +75,13 @@ export default async function BestStudentReportPage({ searchParams }: Props) {
     <div>
       <PageHeader
         title={scoring ? "Best Student" : "Best Student — Raw Metrics"}
-        description={scoring ? "Students ranked by total marks" : "Marks not configured yet"}
+        description={
+          scoring
+            ? "Students ranked by total marks"
+            : scoringTurnedOff
+            ? "Marks and ranking are turned off"
+            : "Marks not configured yet"
+        }
         breadcrumbs={[
           { label: "Admin" },
           { label: "Reports", href: "/admin/reports" },
@@ -90,6 +101,15 @@ export default async function BestStudentReportPage({ searchParams }: Props) {
           </p>
           <Link href="/admin/settings/best-student" className="text-xs underline">
             Edit marks
+          </Link>
+        </div>
+      ) : scoringTurnedOff ? (
+        <div className="border border-border bg-muted/40 rounded-lg px-5 py-4 mb-6 text-sm flex flex-wrap items-center justify-between gap-3">
+          <p className="text-muted-foreground">
+            Best Student marks are <strong>turned off</strong>. Raw metrics are shown without a score or rank.
+          </p>
+          <Link href="/admin/settings/best-student" className="text-xs underline">
+            Turn on
           </Link>
         </div>
       ) : (
@@ -197,7 +217,7 @@ export default async function BestStudentReportPage({ searchParams }: Props) {
                         </span>
                       ) : (
                         <Link href="/admin/settings/best-student" className="text-xs text-muted-foreground italic underline">
-                          Not configured
+                          {scoringTurnedOff ? "Off" : "Not configured"}
                         </Link>
                       )}
                     </td>
