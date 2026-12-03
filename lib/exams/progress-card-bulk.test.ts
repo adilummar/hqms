@@ -25,7 +25,7 @@ test("Juz display adds the unit to numbers only", () => {
 
 test("bulk actions are admin-only and class-scoped; parent code never reaches them", () => {
   const actions = readFileSync("lib/actions/progress-cards-bulk.ts", "utf8");
-  for (const fn of ["getBulkProgressCardRoster", "renderClassProgressCards", "renderSingleProgressCard"]) {
+  for (const fn of ["getBulkProgressCardRoster", "renderClassProgressCards", "renderSingleProgressCard", "saveBulkJuzToBeObtained"]) {
     const body = actions.slice(actions.indexOf(`export async function ${fn}`));
     assert.match(body.slice(0, 200), /await requireAdmin\(\)/, fn);
   }

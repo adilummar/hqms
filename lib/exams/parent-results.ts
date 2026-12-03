@@ -19,6 +19,16 @@ export interface ParentResultSubject {
 
 export interface ParentTrackResult {
   track: ResultTrack;
+  /** Class the result belongs to ("" when unknown) */
+  className: string;
+  /** Hifz: the mentor; School / Madrasa: the class teacher. null when no tutor is assigned. */
+  teacher: string | null;
+  /** 1 = top of the class. null when there are no marks to rank. */
+  rank: number | null;
+  /** Number of students ranked in the class (those with marks). */
+  rankOutOf: number | null;
+  /** PASS only when every subject has a mark at or above its pass mark; null when there are no subjects. */
+  status: "PASS" | "FAILED" | null;
   subjects: ParentResultSubject[];
   totalMax: number;
   totalScored: number;
@@ -59,8 +69,16 @@ export async function getPublishedResultsForStudent(
   });
   if (!exam) return null;
 
-  const enr = await db.query.enrollments.findMany({ where: eq(enrollments.studentId, studentId) });
+  const enr = await db.query.enrollments.findMany({
+    where: eq(enrollments.studentId, studentId),
+    with: { class: { with: { tutor: true } } },
+  });
   const classIds = new Set(enr.map((e) => e.classId));
+  const classById = new Map(enr.map((e) => [e.classId, e.class]));
+  // Prefer the active Hifz enrolment for the mentor / Hifz class name
+  const hifzClass = [...enr]
+    .sort((a, b) => Number(b.status === "active") - Number(a.status === "active"))
+    .find((e) => e.class?.track === "hifz")?.class;
 
   // Publication gate: unpublished sessions are dropped before any marks are read.
   const published = exam.examSessions.filter((s) => s.resultStatus === "published");
@@ -115,7 +133,50 @@ export async function getPublishedResultsForStudent(
     }
 
     if (rows.length === 0 && !hifz) continue;
-    tracks.push({ track, subjects: rows, totalMax, totalScored: Math.round(totalScored * 100) / 100, hifz });
+
+    // Class + teacher: the class the marks belong to (Hifz with only Juz values → the Hifz class)
+    const cls = (classId ? classById.get(classId) : undefined) ?? (track === "hifz" ? hifzClass : undefined);
+    const tutorOf = (c: typeof cls) => c?.tutor?.username?.trim() || null;
+    const teacher = track === "hifz" ? tutorOf(hifzClass) ?? tutorOf(cls) : tutorOf(cls);
+
+    // Rank: same rule as the progress card: active classmates of this class (+ this student),
+    // ranked by total over the class's subjects; students with no mark row at all are not ranked.
+    let rank: number | null = null;
+    let rankOutOf: number | null = null;
+    if (classId && subjects.length > 0) {
+      const classSubjectIds = subjects.map((s) => s.id);
+      const mates = await db
+        .select({ studentId: enrollments.studentId })
+        .from(enrollments)
+        .where(and(eq(enrollments.classId, classId), eq(enrollments.status, "active")));
+      const pool = [...new Set([...mates.map((m) => m.studentId), studentId])];
+      const poolMarks = await db
+        .select({ studentId: examMarks.studentId, isAbsent: examMarks.isAbsent, marksObtained: examMarks.marksObtained })
+        .from(examMarks)
+        .where(and(inArray(examMarks.examSubjectId, classSubjectIds), inArray(examMarks.studentId, pool)));
+      const totals = new Map<string, number>();
+      for (const m of poolMarks) {
+        totals.set(m.studentId, (totals.get(m.studentId) ?? 0) + (m.isAbsent ? 0 : Number(m.marksObtained ?? 0)));
+      }
+      const mine = totals.get(studentId);
+      if (mine !== undefined) {
+        rank = 1 + [...totals.values()].filter((t) => t > mine).length;
+        rankOutOf = totals.size;
+      }
+    }
+
+    tracks.push({
+      track,
+      className: cls?.name?.trim() ?? "",
+      teacher,
+      rank,
+      rankOutOf,
+      status: rows.length === 0 ? null : rows.every((r) => r.passed) ? "PASS" : "FAILED",
+      subjects: rows,
+      totalMax,
+      totalScored: Math.round(totalScored * 100) / 100,
+      hifz,
+    });
   }
 
   return { examName: exam.name.trim(), tracks };

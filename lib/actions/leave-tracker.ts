@@ -149,6 +149,7 @@ export async function deleteLeavePeriod(periodId: string) {
 }
 
 export async function getLeavePeriods() {
+  await requireRole(["admin", "super_admin"]);
   const periods = await db.query.leavePeriods.findMany({
     orderBy: desc(leavePeriods.createdAt),
     with: {
@@ -179,6 +180,8 @@ export async function getLeavePeriods() {
 }
 
 export async function getActiveLeavePeriod() {
+  // Admin screens, tutor Hifz screens and the parent tracker all need the active period
+  await requireRole(["admin", "super_admin", "tutor", "parent"]);
   const active = await db.query.leavePeriods.findFirst({
     where: eq(leavePeriods.isActive, true),
     with: {
@@ -245,6 +248,7 @@ export async function toggleActivitySuspension(
 // ── Activities ────────────────────────────────────────────────────────────────
 
 export async function getLeaveActivities() {
+  await requireRole(["admin", "super_admin", "parent"]);
   return db.query.leaveActivities.findMany({
     where: eq(leaveActivities.isActive, true),
     orderBy: asc(leaveActivities.displayOrder),
@@ -252,6 +256,7 @@ export async function getLeaveActivities() {
 }
 
 export async function getAllLeaveActivities() {
+  await requireRole(["admin", "super_admin"]);
   return db.query.leaveActivities.findMany({
     orderBy: asc(leaveActivities.displayOrder),
   });
@@ -318,7 +323,19 @@ export async function saveLeaveResponses(
     if (ownedStudentId !== studentId) {
       return { success: false, error: "Unauthorized" };
     }
+    // Parents can only fill in the leave that is currently active
+    const active = await getActiveLeavePeriod();
+    if (!active || active.id !== periodId) {
+      return { success: false, error: "This leave period is closed" };
+    }
   }
+
+  // The day must belong to this leave period
+  const day = await db.query.leavePeriodDays.findFirst({
+    where: and(eq(leavePeriodDays.leavePeriodId, periodId), eq(leavePeriodDays.dayNumber, dayNumber)),
+    columns: { id: true },
+  });
+  if (!day) return { success: false, error: "Invalid day for this leave period" };
 
   // New leave responses are only recorded for active students
   if ((await findInactiveStudentIds([studentId])).length > 0) {
@@ -359,6 +376,9 @@ export async function saveLeaveResponses(
 // ── Query: Responses for a student in the active period ───────────────────────
 
 export async function getStudentLeaveResponses(periodId: string, studentId: string) {
+  const session = await requireRole(["parent", "admin", "super_admin"]);
+  // A parent may only read their own child's answers
+  if (session.user.role === "parent" && (await getParentStudentId()) !== studentId) return [];
   return db.query.leaveActivityResponses.findMany({
     where: and(
       eq(leaveActivityResponses.leavePeriodId, periodId),
@@ -371,6 +391,7 @@ export async function getStudentLeaveResponses(periodId: string, studentId: stri
 // ── Query: All responses for active period (admin overview) ───────────────────
 
 export async function getAllLeaveResponses(periodId: string) {
+  await requireRole(["admin", "super_admin"]);
   return db.query.leaveActivityResponses.findMany({
     where: eq(leaveActivityResponses.leavePeriodId, periodId),
     with: {
@@ -390,6 +411,7 @@ export async function getAllLeaveResponses(periodId: string) {
 // ── Query: All students with their class info ─────────────────────────────────
 
 export async function getStudentsForLeaveTracker() {
+  await requireRole(["admin", "super_admin"]);
   return db.query.students.findMany({
     where: eq(students.status, "active"),
     orderBy: asc(students.firstName),
@@ -405,6 +427,7 @@ export async function getStudentsForLeaveTracker() {
 // ── Query: Student for a parent ───────────────────────────────────────────────
 
 export async function getParentStudentForLeaveTracker() {
+  await requireRole(["parent"]);
   const studentId = await getParentStudentId();
   return db.query.students.findFirst({
     where: eq(students.id, studentId),
