@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import {
   getBulkProgressCardRoster,
   renderClassProgressCards,
+  saveBulkJuzToBeObtained,
+  type BulkRosterHifz,
   type BulkRosterRow,
   type RenderedCard,
 } from "@/lib/actions/progress-cards-bulk";
@@ -41,6 +43,16 @@ function saveBlob(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
 }
 const slug = (s: string) => s.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "");
+/** Hifz classes offered as one-click shortcuts */
+const QUICK_CLASSES = ["HA", "HB", "HC"];
+const TRACK_ORDER: Track[] = ["hifz", "madrasa", "school"];
+/** A Juz amount 0–30 in whole or half steps (same rule as the server) */
+const isValidJuz = (v: string) => {
+  const t = v.trim();
+  if (t === "") return false;
+  const n = Number(t);
+  return Number.isFinite(n) && n >= 0 && n <= 30 && Math.round(n * 2) === n * 2;
+};
 
 export function BulkProgressCards({ years, exams, classOptions }: Props) {
   const [yearId, setYearId] = useState("");
@@ -49,6 +61,10 @@ export function BulkProgressCards({ years, exams, classOptions }: Props) {
   const [classId, setClassId] = useState("");
 
   const [roster, setRoster] = useState<BulkRosterRow[] | null>(null);
+  const [hifzInfo, setHifzInfo] = useState<BulkRosterHifz | null>(null);
+  /** Hifz: "Juz to be obtained" typed per student */
+  const [juz, setJuz] = useState<Record<string, string>>({});
+  const [downloading, setDownloading] = useState<string | null>(null);
   const [loadingRoster, setLoadingRoster] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -64,17 +80,30 @@ export function BulkProgressCards({ years, exams, classOptions }: Props) {
     () => [...new Set(classOptions.filter((c) => c.examinationId === examId).map((c) => c.track))] as Track[],
     [classOptions, examId]
   );
-  const classes = classOptions.filter((c) => c.examinationId === examId && c.track === track);
+  const examClasses = classOptions.filter((c) => c.examinationId === examId);
+  const classes = examClasses.filter((c) => !track || c.track === track);
   const year = years.find((y) => y.id === yearId);
-  const cls = classes.find((c) => c.classId === classId);
+  const cls = examClasses.find((c) => c.classId === classId);
+  const isHifz = cls?.track === "hifz";
+  const quickClasses = QUICK_CLASSES.map((n) => examClasses.find((c) => c.track === "hifz" && c.className === n)).filter(
+    (c): c is (typeof examClasses)[number] => !!c
+  );
 
   const reset = (from: "year" | "exam" | "track" | "class") => {
     req.current++;
     if (from === "year") { setExamId(""); }
     if (from === "year" || from === "exam") { setTrack(""); }
     if (from !== "class") { setClassId(""); }
-    setRoster(null); setSelected(new Set()); setResults([]); setError(null); setQuery("");
+    setRoster(null); setHifzInfo(null); setJuz({}); setSelected(new Set()); setResults([]); setError(null); setQuery("");
   };
+
+  function pickClass(id: string) {
+    reset("class");
+    setClassId(id);
+    const c = examClasses.find((x) => x.classId === id);
+    if (c) setTrack(c.track);
+    if (id) void loadRoster(examId, id);
+  }
 
   async function loadRoster(e: string, c: string) {
     const id = ++req.current;
@@ -84,7 +113,36 @@ export function BulkProgressCards({ years, exams, classOptions }: Props) {
     setLoadingRoster(false);
     if (!r.success) { setError(r.error); setRoster(null); return; }
     setRoster(r.rows);
+    setHifzInfo(r.hifz);
+    // Pre-fill: value stored for this exam, else the student's annual Hifz target
+    setJuz(Object.fromEntries(r.rows.map((x) => [x.id, x.toBeObtained || x.suggestedToBeObtained || ""])));
     setSelected(new Set(r.rows.map((x) => x.id)));
+  }
+
+  /** Hifz: checks every student has a valid value, saves changed values to the exam when allowed. */
+  async function prepareJuz(ids: string[]): Promise<Record<string, string> | null> {
+    if (!isHifz || !roster) return {};
+    const bad = ids.filter((id) => !isValidJuz(juz[id] ?? ""));
+    if (bad.length) {
+      const names = bad.slice(0, 3).map((id) => roster.find((r) => r.id === id)?.name).join(", ");
+      toast.error(`Enter a valid Juz to be obtained (0–30, whole or half) for ${bad.length} student${bad.length === 1 ? "" : "s"}: ${names}${bad.length > 3 ? "…" : ""}`);
+      return null;
+    }
+    const map = Object.fromEntries(ids.map((id) => [id, juz[id].trim()]));
+    const changed = ids.filter((id) => Number(map[id]) !== Number(roster.find((r) => r.id === id)?.toBeObtained || NaN));
+    if (hifzInfo?.canSave && changed.length) {
+      const res = await saveBulkJuzToBeObtained({
+        examinationId: examId,
+        classId,
+        values: changed.map((id) => ({ studentId: id, toBeObtained: map[id] })),
+      });
+      if (!res.success) {
+        toast.warning(`Juz values used on these cards only (not saved): ${res.error}`);
+      } else {
+        setRoster((prev) => prev?.map((r) => (changed.includes(r.id) ? { ...r, toBeObtained: map[r.id] } : r)) ?? prev);
+      }
+    }
+    return map;
   }
 
   const q = query.trim().toLowerCase();
@@ -97,13 +155,20 @@ export function BulkProgressCards({ years, exams, classOptions }: Props) {
     if (ids.length === 0) return;
     setRunning(true);
     setError(null);
+    const obtain = await prepareJuz(ids);
+    if (!obtain) { setRunning(false); return; }
     setProgress({ done: 0, total: ids.length });
     const kept = only ? results.filter((r) => r.ok && !only.includes(r.studentId)) : [];
     const collected: RenderedCard[] = [...kept];
     for (let i = 0; i < ids.length; i += BATCH) {
       const chunk = ids.slice(i, i + BATCH);
       try {
-        const res = await renderClassProgressCards({ examinationId: examId, classId, studentIds: chunk });
+        const res = await renderClassProgressCards({
+          examinationId: examId,
+          classId,
+          studentIds: chunk,
+          ...(isHifz ? { toBeObtained: Object.fromEntries(chunk.map((id) => [id, obtain[id]])) } : {}),
+        });
         if (res.success) collected.push(...res.results);
         else chunk.forEach((id) => collected.push({ studentId: id, ok: false, error: res.error }));
       } catch {
@@ -142,6 +207,29 @@ export function BulkProgressCards({ years, exams, classOptions }: Props) {
   const downloadOne = (c: RenderedCard) =>
     saveBlob(new Blob([b64ToBytes(c.pdf!)], { type: "application/pdf" }), `${c.fileStem ?? "progress-card"}.pdf`);
 
+  /** Individual: generate one student's card now (with their current Juz value) and download it. */
+  async function generateAndDownloadOne(studentId: string) {
+    setDownloading(studentId);
+    try {
+      const obtain = await prepareJuz([studentId]);
+      if (!obtain) return;
+      const res = await renderClassProgressCards({
+        examinationId: examId,
+        classId,
+        studentIds: [studentId],
+        ...(isHifz ? { toBeObtained: { [studentId]: obtain[studentId] } } : {}),
+      });
+      const card = res.success ? res.results[0] : { studentId, ok: false, error: res.error };
+      setResults((prev) => [...prev.filter((r) => r.studentId !== studentId), card]);
+      if (card.ok && card.pdf) downloadOne(card);
+      else toast.error(card.error ?? "Card could not be generated");
+    } catch {
+      toast.error("Request failed");
+    } finally {
+      setDownloading(null);
+    }
+  }
+
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
@@ -160,9 +248,9 @@ export function BulkProgressCards({ years, exams, classOptions }: Props) {
           </select>
         </div>
         <div>
-          <label className="block text-xs text-muted-foreground mb-1">Track</label>
-          <select className={selectCls} value={track} disabled={!examId || running} onChange={(e) => { reset("track"); setTrack(e.target.value as Track); }}>
-            <option value="">Select track</option>
+          <label className="block text-xs text-muted-foreground mb-1">Track (optional filter)</label>
+          <select className={selectCls} value={track} disabled={!examId || running} onChange={(e) => { reset("track"); setTrack(e.target.value as Track | ""); }}>
+            <option value="">All tracks</option>
             {examTracks.map((t) => <option key={t} value={t}>{TRACK_LABEL[t]}</option>)}
           </select>
         </div>
@@ -171,14 +259,37 @@ export function BulkProgressCards({ years, exams, classOptions }: Props) {
           <select
             className={selectCls}
             value={classId}
-            disabled={!track || running}
-            onChange={(e) => { reset("class"); setClassId(e.target.value); if (e.target.value) void loadRoster(examId, e.target.value); }}
+            disabled={!examId || running}
+            onChange={(e) => pickClass(e.target.value)}
           >
             <option value="">Select class</option>
-            {classes.map((c) => <option key={c.classId} value={c.classId}>{c.className}</option>)}
+            {TRACK_ORDER.filter((t) => classes.some((c) => c.track === t)).map((t) => (
+              <optgroup key={t} label={TRACK_LABEL[t]}>
+                {classes.filter((c) => c.track === t).map((c) => <option key={c.classId} value={c.classId}>{c.className}</option>)}
+              </optgroup>
+            ))}
           </select>
         </div>
       </div>
+
+      {examId && quickClasses.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs text-muted-foreground">Hifz class:</span>
+          {quickClasses.map((c) => (
+            <button
+              key={c.classId}
+              type="button"
+              disabled={running}
+              onClick={() => pickClass(c.classId)}
+              className={`h-8 min-w-12 px-3 rounded-sm border text-sm font-semibold font-jetbrains transition-colors disabled:opacity-50 ${
+                classId === c.classId ? "bg-foreground text-background border-foreground" : "border-border hover:bg-muted"
+              }`}
+            >
+              {c.className}
+            </button>
+          ))}
+        </div>
+      )}
 
       {yearId && yearExams.length === 0 && (
         <p className="text-sm text-muted-foreground">No examinations exist for this academic year.</p>
@@ -196,7 +307,7 @@ export function BulkProgressCards({ years, exams, classOptions }: Props) {
         <>
           <div className="flex flex-wrap items-center justify-between gap-3 bg-card p-4 rounded-lg border">
             <div>
-              <h3 className="font-semibold">{cls?.className} — {TRACK_LABEL[track as Track]}</h3>
+              <h3 className="font-semibold">{cls?.className} — {cls ? TRACK_LABEL[cls.track] : ""}</h3>
               <p className="text-xs text-muted-foreground mt-0.5">
                 {selected.size} of {roster.length} students selected
                 {roster.some((r) => !r.ready) && ` · ${roster.filter((r) => !r.ready).length} missing data`}
@@ -207,6 +318,20 @@ export function BulkProgressCards({ years, exams, classOptions }: Props) {
               {running ? `Generating ${progress.done}/${progress.total}…` : `Generate ${selected.size} Progress Card${selected.size === 1 ? "" : "s"}`}
             </Button>
           </div>
+
+          {isHifz && (
+            <div className="rounded-md border bg-muted/30 px-4 py-3 text-xs text-muted-foreground space-y-1">
+              <p>
+                Enter the <strong className="text-foreground">Juz to be obtained</strong> for each student (0–30, whole or half Juz).
+                It is printed on the progress card. Values are pre-filled from this exam, or from the student&apos;s annual Hifz target.
+              </p>
+              {hifzInfo?.canSave ? (
+                <p>Changed values are saved to this exam when you generate or download cards.</p>
+              ) : (
+                hifzInfo?.reason && <p className="text-amber-700">{hifzInfo.reason}</p>
+              )}
+            </div>
+          )}
 
           {running && (
             <div className="h-2 w-full rounded bg-muted overflow-hidden">
@@ -247,6 +372,7 @@ export function BulkProgressCards({ years, exams, classOptions }: Props) {
                     <th className="px-3 py-2">Admission No.</th>
                     <th className="px-3 py-2">Student</th>
                     <th className="px-3 py-2">Class</th>
+                    {isHifz && <th className="px-3 py-2 w-36">Juz to be obtained</th>}
                     <th className="px-3 py-2">Card status</th>
                     <th className="px-3 py-2 text-right">PDF</th>
                   </tr>
@@ -269,6 +395,25 @@ export function BulkProgressCards({ years, exams, classOptions }: Props) {
                         <td className="px-3 py-2 font-jetbrains text-xs">{s.admissionNumber}</td>
                         <td className="px-3 py-2 font-medium">{s.name}</td>
                         <td className="px-3 py-2">{s.className}</td>
+                        {isHifz && (
+                          <td className="px-3 py-2">
+                            <input
+                              type="number"
+                              inputMode="decimal"
+                              min={0}
+                              max={30}
+                              step={0.5}
+                              aria-label={`Juz to be obtained for ${s.name}`}
+                              placeholder={s.suggestedToBeObtained || "Juz"}
+                              value={juz[s.id] ?? ""}
+                              disabled={running}
+                              onChange={(e) => setJuz((p) => ({ ...p, [s.id]: e.target.value }))}
+                              className={`h-8 w-24 px-2 text-sm border rounded-sm bg-background font-jetbrains ${
+                                selected.has(s.id) && !isValidJuz(juz[s.id] ?? "") ? "border-amber-500" : "border-border"
+                              }`}
+                            />
+                          </td>
+                        )}
                         <td className="px-3 py-2">
                           <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-medium ${s.ready ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`}>
                             {s.ready ? "Ready" : "Missing Data"}
@@ -276,17 +421,20 @@ export function BulkProgressCards({ years, exams, classOptions }: Props) {
                           {done && !done.ok && <span className="ml-2 text-[11px] text-destructive">{done.error}</span>}
                         </td>
                         <td className="px-3 py-2 text-right">
-                          {done?.ok && done.pdf ? (
-                            <button className="inline-flex items-center gap-1 text-xs text-primary hover:underline" onClick={() => downloadOne(done)}>
-                              <Download className="h-3.5 w-3.5" /> PDF
-                            </button>
-                          ) : <span className="text-xs text-muted-foreground">—</span>}
+                          <button
+                            className="inline-flex items-center gap-1 text-xs text-primary hover:underline disabled:opacity-50 disabled:no-underline"
+                            disabled={running || downloading !== null}
+                            title="Generate this student's card and download it"
+                            onClick={() => (done?.ok && done.pdf && !isHifz ? downloadOne(done) : generateAndDownloadOne(s.id))}
+                          >
+                            {downloading === s.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />} Download
+                          </button>
                         </td>
                       </tr>
                     );
                   })}
                   {visible.length === 0 && (
-                    <tr><td colSpan={7} className="px-3 py-6 text-center text-muted-foreground">No students match your search.</td></tr>
+                    <tr><td colSpan={isHifz ? 8 : 7} className="px-3 py-6 text-center text-muted-foreground">No students match your search.</td></tr>
                   )}
                 </tbody>
               </table>

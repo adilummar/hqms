@@ -6,12 +6,19 @@
 // never runs as one long request, and every student gets an explicit success/failure result.
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { classes, enrollments, examinations, examMarks, examSubjects, examSessions, examHifzResults, students } from "@/lib/db/schema";
+import { classes, enrollments, examinations, examMarks, examSubjects, examSessions, examHifzResults, students, studentAnnualHifzTargets } from "@/lib/db/schema";
 import { and, eq, inArray } from "drizzle-orm";
 import { requireAdmin } from "@/lib/auth/helpers";
-import { buildProgressCardsBatch, type ProgressCardOverrides } from "@/lib/exams/progress-card";
+import {
+  buildProgressCardsBatch,
+  formatJuzAmount,
+  type ProgressCardOverrides,
+  type ProgressCardResult,
+} from "@/lib/exams/progress-card";
 import { renderProgressCardPdf } from "@/lib/exams/progress-card-pdf";
 import { cardFileStem } from "@/lib/exams/progress-card-view";
+import { getHifzResults, saveHifzResults, validateJuz, HIFZ_MIGRATION_MSG } from "@/lib/exams/hifz-results";
+import { logActivity } from "@/lib/actions/activity";
 
 const MAX_BATCH = 8;
 
@@ -22,7 +29,26 @@ export interface BulkRosterRow {
   className: string;
   /** Ready = the student has marks (or Hifz results) in this exam for this class's track */
   ready: boolean;
+  /** Hifz classes only: "Juz to be obtained" stored for this exam ("" = not recorded) */
+  toBeObtained?: string;
+  /** Hifz classes only: the student's annual Hifz target, offered as a suggestion ("" = none) */
+  suggestedToBeObtained?: string;
 }
+
+export interface BulkRosterHifz {
+  /** Juz values can be saved to the exam (false when results are published or the table is missing) */
+  canSave: boolean;
+  reason: string | null;
+}
+
+/** "" or a Juz amount 0–30 in whole/half steps */
+const juzString = z
+  .string()
+  .trim()
+  .max(10)
+  .refine((v) => v === "" || (Number.isFinite(Number(v)) && validateJuz("Juz to be obtained", Number(v)) === null), {
+    message: "Juz to be obtained must be between 0 and 30, in whole or half Juz (e.g. 19 or 19.5)",
+  });
 
 export interface RenderedCard {
   studentId: string;
@@ -68,14 +94,23 @@ export async function getBulkProgressCardRoster(input: unknown) {
   if (!v.ok) return { success: false as const, error: v.error };
 
   const ids = await activeClassStudentIds(classId);
-  if (ids.length === 0) return { success: true as const, rows: [] as BulkRosterRow[], className: v.cls.name };
+  const isHifz = v.cls.track === "hifz";
+  let hifz: BulkRosterHifz | null = null;
+  if (isHifz) {
+    const sess = await db.query.examSessions.findFirst({ where: eq(examSessions.id, v.sessionId), columns: { resultStatus: true } });
+    hifz =
+      sess?.resultStatus === "published"
+        ? { canSave: false, reason: "Hifz results are published, so the Juz values are used on these cards only and are not saved." }
+        : { canSave: true, reason: null };
+  }
+  if (ids.length === 0) return { success: true as const, rows: [] as BulkRosterRow[], className: v.cls.name, track: v.cls.track, hifz };
 
   const [studentRows, subjects] = await Promise.all([
     db.select().from(students).where(inArray(students.id, ids)),
     db.select({ id: examSubjects.id }).from(examSubjects).where(and(eq(examSubjects.examSessionId, v.sessionId), eq(examSubjects.classId, classId))),
   ]);
   const subjectIds = subjects.map((s) => s.id);
-  const [marked, hifz] = await Promise.all([
+  const [marked, hifzRows] = await Promise.all([
     subjectIds.length
       ? db.selectDistinct({ studentId: examMarks.studentId }).from(examMarks).where(and(inArray(examMarks.examSubjectId, subjectIds), inArray(examMarks.studentId, ids)))
       : Promise.resolve([] as { studentId: string }[]),
@@ -83,7 +118,24 @@ export async function getBulkProgressCardRoster(input: unknown) {
       ? db.select({ studentId: examHifzResults.studentId }).from(examHifzResults).where(and(eq(examHifzResults.examSessionId, v.sessionId), inArray(examHifzResults.studentId, ids))).catch(() => [])
       : Promise.resolve([] as { studentId: string }[]),
   ]);
-  const ready = new Set([...marked.map((m) => m.studentId), ...hifz.map((h) => h.studentId)]);
+  const ready = new Set([...marked.map((m) => m.studentId), ...hifzRows.map((h) => h.studentId)]);
+
+  // Hifz: stored "Juz to be obtained" for this exam, plus the annual target as a suggestion
+  const storedObtain = new Map<string, string>();
+  const suggested = new Map<string, string>();
+  if (isHifz) {
+    const stored = await getHifzResults(v.sessionId, ids);
+    if (!stored.ready) hifz = { canSave: false, reason: HIFZ_MIGRATION_MSG };
+    for (const r of stored.rows) if (r.juzToObtain !== null) storedObtain.set(r.studentId, formatJuzAmount(r.juzToObtain));
+    const exam = await db.query.examinations.findFirst({ where: eq(examinations.id, examinationId), columns: { academicYearId: true } });
+    if (exam) {
+      const targets = await db
+        .select({ studentId: studentAnnualHifzTargets.studentId, amount: studentAnnualHifzTargets.targetJuzAmount })
+        .from(studentAnnualHifzTargets)
+        .where(and(inArray(studentAnnualHifzTargets.studentId, ids), eq(studentAnnualHifzTargets.academicYearId, exam.academicYearId)));
+      for (const t of targets) suggested.set(t.studentId, formatJuzAmount(Number(t.amount)));
+    }
+  }
 
   const rows: BulkRosterRow[] = studentRows
     .map((s) => ({
@@ -92,17 +144,29 @@ export async function getBulkProgressCardRoster(input: unknown) {
       name: `${s.firstName} ${s.lastName ?? ""}`.trim(),
       className: v.cls.name,
       ready: ready.has(s.id),
+      ...(isHifz ? { toBeObtained: storedObtain.get(s.id) ?? "", suggestedToBeObtained: suggested.get(s.id) ?? "" } : {}),
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
-  return { success: true as const, rows, className: v.cls.name };
+  return { success: true as const, rows, className: v.cls.name, track: v.cls.track, hifz };
 }
 
 async function renderCards(
   examinationId: string,
   studentIds: string[],
-  overrides: ProgressCardOverrides
+  overrides: ProgressCardOverrides,
+  perStudentObtain: Record<string, string> = {}
 ): Promise<RenderedCard[]> {
-  const cards = await buildProgressCardsBatch(examinationId, studentIds, overrides);
+  // Students sharing the same typed "Juz to be obtained" are built together (one batch per value)
+  const groups = new Map<string, string[]>();
+  for (const id of studentIds) {
+    const key = perStudentObtain[id]?.trim() ?? "";
+    groups.set(key, [...(groups.get(key) ?? []), id]);
+  }
+  const cards = new Map<string, ProgressCardResult>();
+  for (const [obtain, groupIds] of groups) {
+    const built = await buildProgressCardsBatch(examinationId, groupIds, obtain ? { ...overrides, toBeObtained: obtain } : overrides);
+    for (const [k, val] of built) cards.set(k, val);
+  }
   const out: RenderedCard[] = [];
   for (const id of studentIds) {
     const res = cards.get(id);
@@ -125,14 +189,16 @@ const renderSchema = z.object({
   examinationId: z.string().uuid(),
   classId: z.string().uuid(),
   studentIds: z.array(z.string().uuid()).min(1).max(MAX_BATCH),
+  /** Hifz classes: "Juz to be obtained" typed per student for these cards */
+  toBeObtained: z.record(z.string().uuid(), juzString).optional(),
 });
 
 /** One small batch of a class's cards. The client calls this repeatedly and shows progress. */
 export async function renderClassProgressCards(input: unknown) {
   await requireAdmin();
   const p = renderSchema.safeParse(input);
-  if (!p.success) return { success: false as const, error: `Invalid request (max ${MAX_BATCH} students per batch)` };
-  const { examinationId, classId, studentIds } = p.data;
+  if (!p.success) return { success: false as const, error: p.error.issues[0]?.message ?? `Invalid request (max ${MAX_BATCH} students per batch)` };
+  const { examinationId, classId, studentIds, toBeObtained } = p.data;
 
   const v = await verifyClassInExam(examinationId, classId);
   if (!v.ok) return { success: false as const, error: v.error };
@@ -143,8 +209,54 @@ export async function renderClassProgressCards(input: unknown) {
   const results: RenderedCard[] = [];
   const ok = wanted.filter((id) => allowed.has(id));
   for (const id of wanted) if (!allowed.has(id)) results.push({ studentId: id, ok: false, error: "Student is not in this class" });
-  results.push(...(await renderCards(examinationId, ok, {})));
+  const obtain = v.cls.track === "hifz" ? toBeObtained ?? {} : {};
+  results.push(...(await renderCards(examinationId, ok, {}, obtain)));
   return { success: true as const, results };
+}
+
+const saveObtainSchema = z.object({
+  examinationId: z.string().uuid(),
+  classId: z.string().uuid(),
+  values: z.array(z.object({ studentId: z.string().uuid(), toBeObtained: juzString })).min(1).max(500),
+});
+
+/**
+ * Saves "Juz to be obtained" for many students of ONE Hifz class to this exam's Hifz results,
+ * keeping each student's stored "Juz memorized" and remarks. Admin only; refuses students
+ * outside the class and published (locked) results.
+ */
+export async function saveBulkJuzToBeObtained(input: unknown) {
+  const session = await requireAdmin();
+  const p = saveObtainSchema.safeParse(input);
+  if (!p.success) return { success: false as const, error: p.error.issues[0]?.message ?? "Invalid request" };
+  const { examinationId, classId, values } = p.data;
+
+  const v = await verifyClassInExam(examinationId, classId);
+  if (!v.ok) return { success: false as const, error: v.error };
+  if (v.cls.track !== "hifz") return { success: false as const, error: "Juz to be obtained applies to Hifz classes only" };
+
+  const allowed = new Set(await activeClassStudentIds(classId));
+  if (values.some((x) => !allowed.has(x.studentId))) return { success: false as const, error: "Some students are not in this class" };
+
+  const stored = await getHifzResults(v.sessionId, values.map((x) => x.studentId));
+  if (!stored.ready) return { success: false as const, error: HIFZ_MIGRATION_MSG };
+  const byId = new Map(stored.rows.map((r) => [r.studentId, r]));
+
+  const res = await saveHifzResults(
+    v.sessionId,
+    values.map((x) => {
+      const prev = byId.get(x.studentId);
+      return {
+        studentId: x.studentId,
+        juzToObtain: x.toBeObtained === "" ? null : Number(x.toBeObtained),
+        juzMemorized: prev?.juzMemorized ?? null,
+        remarks: prev?.remarks ?? null,
+      };
+    }),
+    session.user.id
+  );
+  if (res.success) await logActivity(session.user.id, "exam.hifz_juz_saved", "exam_session", v.sessionId);
+  return res;
 }
 
 const singleSchema = z.object({
