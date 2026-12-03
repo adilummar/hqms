@@ -2,6 +2,15 @@ import { requireAdmin } from "@/lib/auth/helpers";
 import { getBestReportClasses } from "@/lib/reports/best-scope";
 import { PageHeader } from "@/components/layout/page-header";
 import { getAllStudentsRawMetrics } from "@/lib/actions/reports-best";
+import { db } from "@/lib/db";
+import { settings } from "@/lib/db/schema";
+import { eq } from "drizzle-orm";
+import Link from "next/link";
+import {
+  BEST_STUDENT_SETTINGS_KEY,
+  parseBestStudentScoring,
+  computeBestStudentMarks,
+} from "@/lib/reports/best-student-scoring";
 
 interface Props {
   searchParams: Promise<{ classId?: string; period?: string; date?: string }>;
@@ -36,13 +45,32 @@ export default async function BestStudentReportPage({ searchParams }: Props) {
     endDate = new Date(refDate.getFullYear(), 11, 31);
   }
 
-  const rows = await getAllStudentsRawMetrics(classId, startDate, endDate);
+  const [rawRows, scoringRow] = await Promise.all([
+    getAllStudentsRawMetrics(classId, startDate, endDate),
+    db.query.settings.findFirst({ where: eq(settings.key, BEST_STUDENT_SETTINGS_KEY) }),
+  ]);
+  const scoring = parseBestStudentScoring(scoringRow?.value);
+
+  // With a saved marks configuration: score every student, sort by total, assign
+  // competition ranks (equal totals share a rank). Without one: raw metrics only.
+  const scored = rawRows.map((row) => ({
+    ...row,
+    marks: scoring ? computeBestStudentMarks(row, scoring) : null,
+  }));
+  if (scoring) scored.sort((a, b) => b.marks!.total - a.marks!.total);
+  const rows = scored.map((row, idx) => {
+    if (!row.marks) return { ...row, rank: null as number | null };
+    const firstEqual = scored.findIndex(
+      (r) => Math.abs(r.marks!.total - row.marks!.total) < 1e-9
+    );
+    return { ...row, rank: (firstEqual === -1 ? idx : firstEqual) + 1 };
+  });
 
   return (
     <div>
       <PageHeader
-        title="Best Student — Raw Metrics"
-        description="Underlying data for future ranking formula"
+        title={scoring ? "Best Student" : "Best Student — Raw Metrics"}
+        description={scoring ? "Students ranked by total marks" : "Marks not configured yet"}
         breadcrumbs={[
           { label: "Admin" },
           { label: "Reports", href: "/admin/reports" },
@@ -50,15 +78,32 @@ export default async function BestStudentReportPage({ searchParams }: Props) {
         ]}
       />
 
-      {/* Pending Formula Banner */}
-      <div className="border border-amber-300 bg-amber-50 text-amber-800 rounded-lg px-5 py-4 mb-6 text-sm">
-        <p className="font-semibold">⚠ Automatic ranking formula pending business decision</p>
-        <p className="mt-1 text-amber-700">
-          Best Student is based on: <strong>Leave</strong>, <strong>Stars</strong>, and <strong>Study</strong>.
-          The exact mathematical weighting has not yet been finalized. The raw metrics below are displayed
-          as-is. No score or rank is calculated until the formula is explicitly approved.
-        </p>
-      </div>
+      {scoring ? (
+        <div className="border border-border bg-card rounded-lg px-5 py-4 mb-6 text-sm flex flex-wrap items-center justify-between gap-3">
+          <p className="text-muted-foreground">
+            Marks: <span className="font-jetbrains">{scoring.perJuz}</span>/Juz ·{" "}
+            <span className="font-jetbrains">{scoring.perAttendancePercent}</span>/attendance % ·{" "}
+            <span className="font-jetbrains">+{scoring.perBlueStar}</span>/blue ★ ·{" "}
+            <span className="font-jetbrains">−{scoring.perBlackStar}</span>/black ★ ·{" "}
+            <span className="font-jetbrains">−{scoring.perSchoolLeave}</span>/school leave ·{" "}
+            <span className="font-jetbrains">+{scoring.perHolidayCompleted}</span>/holiday day
+          </p>
+          <Link href="/admin/settings/best-student" className="text-xs underline">
+            Edit marks
+          </Link>
+        </div>
+      ) : (
+        <div className="border border-amber-300 bg-amber-50 text-amber-800 rounded-lg px-5 py-4 mb-6 text-sm">
+          <p className="font-semibold">⚠ Best Student marks are not configured</p>
+          <p className="mt-1 text-amber-700">
+            Best Student is based on <strong>Leave</strong>, <strong>Stars</strong> and <strong>Study</strong>.
+            Raw metrics are shown as-is; no score or rank is calculated until marks are set.{" "}
+            <Link href="/admin/settings/best-student" className="underline font-medium">
+              Configure marks
+            </Link>
+          </p>
+        </div>
+      )}
 
       {/* Filters */}
       <div className="bg-card border border-border rounded-lg p-5 mb-6">
@@ -110,6 +155,7 @@ export default async function BestStudentReportPage({ searchParams }: Props) {
                   <th className="px-4 py-3 font-medium text-right">Holiday Leaves</th>
                   <th className="px-4 py-3 font-medium text-center text-blue-600">Blue ★</th>
                   <th className="px-4 py-3 font-medium text-center text-gray-600">Black ★</th>
+                  {scoring && <th className="px-4 py-3 font-medium text-right">Total Marks</th>}
                   <th className="px-4 py-3 font-medium text-center text-muted-foreground">Rank</th>
                 </tr>
               </thead>
@@ -128,8 +174,32 @@ export default async function BestStudentReportPage({ searchParams }: Props) {
                     <td className="px-4 py-3 text-right font-jetbrains">{row.leave.holidayTrackerCompleted}</td>
                     <td className="px-4 py-3 text-center font-jetbrains text-blue-700 font-semibold">{row.stars.blue}</td>
                     <td className="px-4 py-3 text-center font-jetbrains text-gray-700 font-semibold">{row.stars.black}</td>
+                    {row.marks && (
+                      <td
+                        className="px-4 py-3 text-right font-jetbrains font-semibold"
+                        title={`Study ${row.marks.study.toFixed(1)} · Attendance ${row.marks.attendance.toFixed(1)} · Stars ${row.marks.stars.toFixed(1)} · Leave ${row.marks.leave.toFixed(1)}`}
+                      >
+                        {row.marks.total.toFixed(1)}
+                      </td>
+                    )}
                     <td className="px-4 py-3 text-center">
-                      <span className="text-xs text-muted-foreground italic">Pending</span>
+                      {row.rank ? (
+                        <span
+                          className={`inline-block min-w-7 px-2 py-0.5 rounded-sm text-xs font-semibold font-jetbrains ${
+                            row.rank === 1
+                              ? "bg-amber-100 text-amber-800 border border-amber-300"
+                              : row.rank <= 3
+                              ? "bg-muted text-foreground border border-border"
+                              : "text-muted-foreground"
+                          }`}
+                        >
+                          {row.rank === 1 ? "🏆 1" : row.rank}
+                        </span>
+                      ) : (
+                        <Link href="/admin/settings/best-student" className="text-xs text-muted-foreground italic underline">
+                          Not configured
+                        </Link>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -137,7 +207,9 @@ export default async function BestStudentReportPage({ searchParams }: Props) {
             </table>
           </div>
           <div className="px-4 py-3 border-t border-border bg-muted/20 text-xs text-muted-foreground">
-            Blue ★ and Black ★ are strictly independent — no net score is calculated.
+            {scoring
+              ? "Total marks use the values set in Settings → Best Student Marks (hover a total for its breakdown). "
+              : "Blue ★ and Black ★ are strictly independent — no net score is calculated. "}
             Attendance % = Present Sessions ÷ (Present + Absent Sessions) × 100. Unmarked sessions are excluded.
           </div>
         </div>

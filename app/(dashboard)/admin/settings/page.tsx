@@ -45,6 +45,14 @@ export default async function SettingsPage() {
       icon: "🎯",
     },
     {
+      title: "Best Student Marks",
+      description: settingsMap.has("best_student_scoring")
+        ? "Marks per Juz, attendance, stars and leave used to rank the best student"
+        : "Not configured: set the marks used to rank the best student",
+      href: "/admin/settings/best-student",
+      icon: "🏆",
+    },
+    {
       title: "User Management",
       description: `Manage admin, tutor, and parent accounts (${userCount.length} total)`,
       href: "/admin/settings/users",
