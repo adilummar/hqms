@@ -67,7 +67,7 @@ const PARENT_NAV: NavItem[] = [
   { label: "Progress",      href: "/parent/progress",     icon: BookOpen },
   { label: "Attendance",    href: "/parent/attendance",   icon: CalendarCheck },
   { label: "Leave Tracker", href: "/parent/leave-tracker",icon: CalendarCheck2 },
-  { label: "Exam Results",  href: "/parent#exam-results", icon: Trophy },
+  { label: "Exam Results",  href: "/parent/results",      icon: Trophy },
   { label: "Stars",         href: "/parent/stars",        icon: Star },
 ];
 
