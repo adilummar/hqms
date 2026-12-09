@@ -7,7 +7,8 @@ import { SECTION_TITLE, columnLabel, metaLeft as metaLeftRows, metaRight as meta
 // Pure presentational (no hooks) so it renders on the server for admin and parent pages.
 
 const GREEN = "#2f7d46";
-const LINE = "#2f7d46";
+const LINE = "#3a3a3a";
+const LABEL = { color: GREEN } as const;
 
 const cell = `border px-2 py-1`;
 const cellStyle = { borderColor: LINE } as const;
@@ -35,16 +36,12 @@ function TrackSection({ t }: { t: CardTrackData }) {
         <tbody>
           {[0, 1].map((i) => (
             <tr key={i}>
-              <td className={cell} style={{ ...cellStyle, width: "27%" }}>{metaLeft[i][0]}</td>
-              <td className={`${cell} ${isHifz || i === 0 ? "" : "text-[12px]"}`} style={{ ...cellStyle, width: "33%" }}>{metaLeft[i][1] ?? <span className="font-normal italic text-gray-500">Not available</span>}</td>
-              <td className={cell} style={{ ...cellStyle, width: "15%" }}>{metaRight[i][0]}</td>
+              <td className={cell} style={{ ...cellStyle, ...LABEL, width: "25%" }}>{metaLeft[i][0]}</td>
+              <td className={`${cell} ${isHifz || i === 0 ? "" : "text-[12px]"}`} style={{ ...cellStyle, width: "35%" }}>{metaLeft[i][1] ?? "—"}</td>
+              <td className={cell} style={{ ...cellStyle, ...LABEL, width: "20%" }}>{metaRight[i][0]}</td>
               <td
                 className={cell}
-                style={{
-                  ...cellStyle,
-                  width: "25%",
-                  color: metaRight[i][0] === "Status" ? (t.status === "PASS" ? "#1a6b30" : t.status === "FAILED" ? "#b3261e" : undefined) : undefined,
-                }}
+                style={{ ...cellStyle, width: "20%" }}
               >
                 {metaRight[i][1]}
               </td>
@@ -57,9 +54,9 @@ function TrackSection({ t }: { t: CardTrackData }) {
       <table className="w-full border-collapse text-[13px] font-semibold text-center" style={{ tableLayout: "fixed" }}>
         <thead>
           <tr className="text-white" style={{ background: GREEN }}>
-            <th className="px-2 py-1 border" style={{ ...cellStyle, width: "28%" }} />
+            <th className="px-2 py-1 border" style={{ ...cellStyle, width: "25%" }} />
             {t.subjects.map((s, i) => (
-              <th key={i} className="px-1 py-1 border font-bold text-[14px]" style={cellStyle}>
+              <th key={i} className={`px-1 py-1 border font-bold ${t.subjects.length > 6 ? "text-[11px]" : "text-[14px]"}`} style={cellStyle}>
                 {columnLabel(t.track, s.name)}
               </th>
             ))}
@@ -68,14 +65,14 @@ function TrackSection({ t }: { t: CardTrackData }) {
         </thead>
         <tbody>
           <tr>
-            <td className={`${cell} text-left`} style={cellStyle}>Max. Mark</td>
+            <td className={`${cell} text-left`} style={{ ...cellStyle, ...LABEL }}>Max. Mark</td>
             {t.subjects.map((s, i) => (
               <td key={i} className={cell} style={cellStyle}>{s.maxMark}</td>
             ))}
             <td className={cell} style={cellStyle}>{t.totalMax}</td>
           </tr>
           <tr>
-            <td className={`${cell} text-left`} style={cellStyle}>Scored</td>
+            <td className={`${cell} text-left`} style={{ ...cellStyle, ...LABEL }}>Scored</td>
             {t.subjects.map((s, i) => (
               <td key={i} className={cell} style={cellStyle}>{s.scored}</td>
             ))}
@@ -90,7 +87,7 @@ function TrackSection({ t }: { t: CardTrackData }) {
         <table className="w-full border-collapse text-[13px] font-semibold" style={{ tableLayout: "fixed" }}>
           <tbody>
             <tr>
-              <td className={cell} style={{ ...cellStyle, width: "27%" }}>Remarks</td>
+              <td className={cell} style={{ ...cellStyle, ...LABEL, width: "25%" }}>Remarks</td>
               <td className={`${cell} font-normal`} style={cellStyle}>{t.remarks}</td>
             </tr>
           </tbody>
@@ -115,13 +112,13 @@ export function ProgressReportCard({ data }: { data: ProgressCardData }) {
             <MicLogo />
           </div>
           <div className="flex-1 text-right leading-tight">
-            <p className="text-[22px] font-bold" dir="rtl" style={{ color: GREEN }}>
+            <p className="text-[22px] font-bold" dir="rtl" style={{ color: "#c9a227" }}>
               كلية تحفيظ القرآن لمجمع مليبار الإسلامي
             </p>
             <h1 className="text-[26px] font-extrabold tracking-tight" style={{ color: GREEN }}>
               MIC THAHFEEZUL QUR&apos;AN COLLEGE
             </h1>
-            <p className="text-[11px] font-semibold" style={{ color: GREEN }}>
+            <p className="text-[11px] font-semibold italic text-black">
               Udma West, Udma P.O, Kasaragod Dt., Kerala, India, 671319
             </p>
           </div>
@@ -142,7 +139,7 @@ export function ProgressReportCard({ data }: { data: ProgressCardData }) {
         </div>
 
         {/* Results */}
-        <div className="mt-5 space-y-5">
+        <div className="mt-5 space-y-7">
           {data.tracks.length === 0 ? (
             <div className="rounded border border-dashed border-gray-300 py-10 text-center text-sm text-gray-500">
               No exam marks found for this student in this examination.

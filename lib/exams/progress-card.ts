@@ -16,7 +16,7 @@
 import { db } from "@/lib/db";
 import {
   examinations, examMarks, students, enrollments, classes, academicYears,
-  studentAnnualHifzTargets, hifzDailyEntries,
+  studentAnnualHifzTargets, hifzDailyEntries, juzTracker,
 } from "@/lib/db/schema";
 import { getHifzResults, type HifzResultRow } from "@/lib/exams/hifz-results";
 import { aggregateStudyToJuz } from "@/lib/utils/juz-calculator";
@@ -117,7 +117,8 @@ async function loadSystemJuz(
   if (studentIds.length === 0) return out;
 
   const [year] = await db.select().from(academicYears).where(eq(academicYears.id, exam.academicYearId));
-  const [targets, entries] = await Promise.all([
+  const cutoff = exam.endDate ?? exam.startDate ?? dateStr(new Date());
+  const [targets, entries, completed] = await Promise.all([
     db
       .select()
       .from(studentAnnualHifzTargets)
@@ -136,6 +137,11 @@ async function loadSystemJuz(
             )
           )
       : Promise.resolve([] as { studentId: string; pages: string | null; juz: number | null }[]),
+    // Completed Juz from the Juz tracker (includes Juz marked "pre-memorized before joining").
+    db
+      .select({ studentId: juzTracker.studentId, juz: juzTracker.juzNumber, done: juzTracker.completionDate, notes: juzTracker.notes })
+      .from(juzTracker)
+      .where(and(inArray(juzTracker.studentId, studentIds), eq(juzTracker.status, "completed"))),
   ]);
 
   for (const t of targets) out.get(t.studentId)!.target = formatJuzAmount(Number(t.targetJuzAmount));
@@ -146,6 +152,21 @@ async function loadSystemJuz(
     byStudent.set(e.studentId, arr);
   }
   for (const [id, list] of byStudent) out.get(id)!.memorized = formatJuzAmount(aggregateStudyToJuz(list));
+
+  // Total Juz memorized = Juz completed in the Juz tracker by the exam date (pre-memorized Juz
+  // always count, whatever date they were marked on). This is the student's real total, so it
+  // takes priority over the this-year Sabaq estimate above, which stays as the fallback.
+  const completedByStudent = new Map<string, Set<number>>();
+  for (const c of completed) {
+    const preMemorized = /pre-memorized/i.test(c.notes ?? "");
+    if (!preMemorized && c.done && c.done > cutoff) continue;
+    const set = completedByStudent.get(c.studentId) ?? new Set<number>();
+    set.add(c.juz);
+    completedByStudent.set(c.studentId, set);
+  }
+  for (const [id, set] of completedByStudent) {
+    if (set.size > 0) out.get(id)!.memorized = formatJuzAmount(set.size);
+  }
   return out;
 }
 

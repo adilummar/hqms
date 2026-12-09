@@ -11,6 +11,11 @@ export const SECTION_TITLE: Record<CardTrackData["track"], string> = {
 /** Header label for a subject column, as printed on the paper card. */
 export function columnLabel(track: CardTrackData["track"], name: string) {
   const n = name.trim().toLowerCase();
+  if (track === "hifz") {
+    if (/^hifz/.test(n)) return "HIFZ";
+    if (/qira/.test(n)) return "QIRATH";
+    if (/t(h)?a?j(w|v)ee?d/.test(n)) return "TAJWEED";
+  }
   if (track === "madrasa") {
     if (/lisan|لسان/.test(n)) return "لسان";
     if (/fiqh|فقه/.test(n)) return "فقه";
@@ -23,6 +28,18 @@ export function columnLabel(track: CardTrackData["track"], name: string) {
     if (/^hin/.test(n)) return "HND";
     if (/^(sci|evs)/.test(n)) return "SCI";
     if (/^(math|mts)/.test(n)) return "MTS";
+    if (/^(arab|arb)/.test(n)) return "ARB";
+    if (/^(hist|his)/.test(n)) return "HIS";
+    if (/^(geog|geo)/.test(n)) return "GEO";
+    if (/^(bio)/.test(n)) return "BIO";
+    if (/^(phys|phy)/.test(n)) return "PHY";
+    if (/^(chem|che)/.test(n)) return "CHE";
+    if (/^(soc|ss\b)/.test(n)) return "SS";
+    if (/^(comp|it\b|ict)/.test(n)) return "IT";
+    if (/^(urdu)/.test(n)) return "URD";
+    if (/^(sansk)/.test(n)) return "SKT";
+    // Any other long name: first 3 letters, so it always fits its column.
+    if (n.length > 5) return name.trim().slice(0, 3).toUpperCase();
   }
   return name.toUpperCase();
 }
@@ -37,12 +54,13 @@ export function juzDisplay(v: string | null | undefined): string | null {
 export function metaLeft(t: CardTrackData): [string, string | null][] {
   return t.track === "hifz"
     ? [
-        ["Juz Memorized", juzDisplay(t.memorizedJuz)],
-        ["Juz to be Obtained", juzDisplay(t.toBeObtained)],
+        // Paper card prints the bare number ("19"), no "Juz" suffix.
+        ["Memorized Juz", t.memorizedJuz?.trim() || null],
+        ["To be Obtained", t.toBeObtained?.trim() || null],
       ]
     : [
-        ["Standard", t.className],
-        ["Class Teacher", t.teacher],
+        ["Standard", t.className ? t.className.toUpperCase() : t.className],
+        ["Class Teacher", t.teacher ? t.teacher.toUpperCase() : t.teacher],
       ];
 }
 
