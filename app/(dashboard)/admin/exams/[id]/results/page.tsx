@@ -9,6 +9,8 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { getHifzLevelResults } from "@/lib/exams/hifz-level-results";
+import { HifzLevelResultsTable } from "@/components/exams/hifz-level-results-table";
 
 export default async function AdminExamResultsPage({
   params,
@@ -39,6 +41,8 @@ export default async function AdminExamResultsPage({
     // Sort classes by name
     examClasses.sort((a, b) => a.name.localeCompare(b.name));
   }
+
+  const isHifz = exam.track === "hifz";
 
   // Two classes can share a name (e.g. "HA" of different academic years). Add the year to the
   // tab label in that case so the tabs are not two identical buttons.
@@ -71,8 +75,16 @@ export default async function AdminExamResultsPage({
           No classes have subjects assigned to this exam yet.
         </div>
       ) : (
-        <Tabs defaultValue={examClasses[0].id} className="space-y-4">
+        <Tabs defaultValue={isHifz ? "all" : examClasses[0].id} className="space-y-4">
           <TabsList className="flex flex-wrap h-auto group-data-[orientation=horizontal]/tabs:h-auto w-full justify-start gap-2 bg-transparent p-0">
+            {isHifz && (
+              <TabsTrigger
+                value="all"
+                className="flex-none h-9 px-4 border border-border data-active:bg-primary data-active:text-primary-foreground data-active:border-primary"
+              >
+                All classes
+              </TabsTrigger>
+            )}
             {examClasses.map(cls => (
               <TabsTrigger
                 key={cls.id}
@@ -84,6 +96,12 @@ export default async function AdminExamResultsPage({
             ))}
           </TabsList>
 
+          {isHifz && (
+            <TabsContent value="all" className="mt-2 min-w-0">
+              <h3 className="font-semibold text-lg mb-4">All Hifz classes — ranked by level</h3>
+              <HifzLevelResultsTable data={await getHifzLevelResults(exam.id)} allClasses />
+            </TabsContent>
+          )}
           {examClasses.map(cls => (
             <TabsContent key={cls.id} value={cls.id} className="mt-2 min-w-0">
               <div className="flex flex-wrap justify-between items-center gap-2 mb-4">

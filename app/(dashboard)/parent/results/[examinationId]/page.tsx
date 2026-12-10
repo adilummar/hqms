@@ -5,6 +5,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { ChevronLeft, FileText } from "lucide-react";
 import Link from "next/link";
 import { getPublishedResultsForStudent } from "@/lib/exams/parent-results";
+import { HIFZ_LEVEL_LABEL } from "@/lib/hifz/level-rules";
 
 const TRACK_LABEL = { school: "School", madrasa: "Madrasa", hifz: "Hifz" } as const;
 
@@ -59,7 +60,9 @@ export default async function ParentResultDetailPage({
               <dd className="font-medium">{t.teacher ?? "—"}</dd>
             </div>
             <div>
-              <dt className="text-xs text-muted-foreground">Rank in class</dt>
+              <dt className="text-xs text-muted-foreground">
+                {t.track === "hifz" && t.level ? `Rank in ${HIFZ_LEVEL_LABEL[t.level]}` : "Rank in class"}
+              </dt>
               <dd className="font-medium">
                 {t.rank ? (
                   <>
@@ -69,6 +72,11 @@ export default async function ParentResultDetailPage({
                 ) : (
                   "—"
                 )}
+                {t.track === "hifz" && t.level && t.classRank ? (
+                  <div className="text-xs font-normal text-muted-foreground">
+                    {t.classRank}{t.classRankOutOf ? ` of ${t.classRankOutOf}` : ""} in class {t.className}
+                  </div>
+                ) : null}
               </dd>
             </div>
           </dl>

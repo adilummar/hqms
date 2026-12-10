@@ -45,6 +45,12 @@ export default async function SettingsPage() {
       icon: "🎯",
     },
     {
+      title: "Hifz Levels",
+      description: "Sub-Junior, Junior and Senior: choose the 1st-year batch used to rank Hifz results",
+      href: "/admin/settings/hifz-levels",
+      icon: "🪜",
+    },
+    {
       title: "Best Student Marks",
       description: !settingsMap.has("best_student_scoring")
         ? "Not configured: set the marks used to rank the best student"

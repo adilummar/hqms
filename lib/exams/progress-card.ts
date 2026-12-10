@@ -20,6 +20,8 @@ import {
 } from "@/lib/db/schema";
 import { getHifzResults, type HifzResultRow } from "@/lib/exams/hifz-results";
 import { aggregateStudyToJuz } from "@/lib/utils/juz-calculator";
+import { computeHifzLevelRanks, type HifzLevelRank } from "@/lib/exams/hifz-level-ranks";
+import type { HifzLevel } from "@/lib/hifz/level-rules";
 import { and, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 
 export type CardTrack = "hifz" | "madrasa" | "school";
@@ -36,7 +38,14 @@ export interface CardTrackData {
   className: string;
   /** Class teacher (madrasa/school) or mentor (hifz) */
   teacher: string;
+  /** Hifz: rank within the student's level across all Hifz classes. Other tracks: rank in the class. */
   rank: number | null;
+  /** hifz only — Sub-Junior / Junior / Senior (null = no batch) */
+  level?: HifzLevel | null;
+  /** hifz only — students ranked in the level across all classes */
+  rankOutOf?: number | null;
+  /** hifz only — rank within the class among students of the same level */
+  classRank?: number | null;
   /** "—" when the track has no marks to judge (Hifz with only Juz values recorded) */
   status: "PASS" | "FAILED" | "—";
   subjects: CardSubject[];
@@ -270,6 +279,8 @@ export async function buildProgressCardsBatch(
   };
 
   const systemJuz = hifzSession ? await loadSystemJuz(exam, ids) : new Map<string, { target: string | null; memorized: string | null }>();
+  // Hifz ranks are by level (Sub-Junior / Junior / Senior), across all Hifz classes.
+  const hifzRanks: Map<string, HifzLevelRank> = hifzSession ? await computeHifzLevelRanks(hifzSession.id) : new Map();
 
   const classCache = new Map<string, Awaited<ReturnType<typeof db.query.classes.findFirst>>>();
   const order: CardTrack[] = ["hifz", "madrasa", "school"];
@@ -350,8 +361,10 @@ export async function buildProgressCardsBatch(
         classRow.tutor?.username?.trim() ||
         "—";
 
-      let hifzExtras: Pick<CardTrackData, "memorizedJuz" | "toBeObtained" | "remarks" | "juzSource"> | undefined;
+      let hifzExtras: Pick<CardTrackData, "memorizedJuz" | "toBeObtained" | "remarks" | "juzSource" | "level" | "rankOutOf" | "classRank"> | undefined;
       if (track === "hifz") {
+        const lr = hifzRanks.get(studentId);
+        rank = lr?.levelRank ?? null;
         const fromStore = (n: number | null | undefined) => (n === null || n === undefined ? null : String(n));
         // Remarks: the Hifz result's own remark plus any remark entered on the student's Hifz marks.
         const markRemarks = subjects
@@ -369,7 +382,10 @@ export async function buildProgressCardsBatch(
         };
         const [toBeObtained, toSrc] = pick(overrides.toBeObtained, fromStore(stored?.juzToObtain), sys.target);
         const [memorizedJuz, memSrc] = pick(overrides.memorizedJuz, fromStore(stored?.juzMemorized), sys.memorized);
-        hifzExtras = { toBeObtained, memorizedJuz, juzSource: { toBeObtained: toSrc, memorized: memSrc }, remarks: remarks || null };
+        hifzExtras = {
+          toBeObtained, memorizedJuz, juzSource: { toBeObtained: toSrc, memorized: memSrc }, remarks: remarks || null,
+          level: lr?.level ?? null, rankOutOf: lr?.levelOutOf ?? null, classRank: lr?.classRank ?? null,
+        };
       }
 
       tracks.push({

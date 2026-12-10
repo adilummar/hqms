@@ -1,6 +1,7 @@
 // Presentation rules shared by every renderer of the progress card (HTML screen/print and PDF),
 // so a card reads the same wherever it is produced. Pure module.
 import type { CardTrackData } from "@/lib/exams/progress-card";
+import { HIFZ_LEVEL_LABEL } from "@/lib/hifz/level-rules";
 
 export const SECTION_TITLE: Record<CardTrackData["track"], string> = {
   hifz: "HIFZ EXAM RESULT",
@@ -64,8 +65,14 @@ export function metaLeft(t: CardTrackData): [string, string | null][] {
       ];
 }
 
+/** "2 (Junior)" for Hifz (rank within the level across all Hifz classes), plain "2" otherwise. */
+export function rankDisplay(t: CardTrackData): string {
+  if (t.rank === null) return t.track === "hifz" && t.level ? `— (${HIFZ_LEVEL_LABEL[t.level]})` : "—";
+  return t.track === "hifz" && t.level ? `${t.rank} (${HIFZ_LEVEL_LABEL[t.level]})` : String(t.rank);
+}
+
 export const metaRight = (t: CardTrackData): [string, string][] => [
-  ["Rank", t.rank === null ? "—" : String(t.rank)],
+  ["Rank", rankDisplay(t)],
   ["Status", t.status],
 ];
 

@@ -1,6 +1,8 @@
 import { db } from "@/lib/db";
 import { examSessions, classes, examSubjects, examMarks, examGradeRules, enrollments, students as studentsTable } from "@/lib/db/schema";
 import { enrollmentStudentIsActive } from "@/lib/students/active";
+import { getHifzLevelResults } from "@/lib/exams/hifz-level-results";
+import { HifzLevelResultsTable } from "@/components/exams/hifz-level-results-table";
 import { eq, and, inArray, asc } from "drizzle-orm";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
@@ -22,6 +24,12 @@ export async function ClassResultReport({
   });
 
   if (!exam || !cls) return <div>Invalid exam or class</div>;
+
+  // Hifz: ranked by level (Sub-Junior / Junior / Senior) — rank in level across all Hifz
+  // classes + rank in this class among the same level.
+  if (exam.track === "hifz") {
+    return <HifzLevelResultsTable data={await getHifzLevelResults(exam.id, classId)} allClasses={false} />;
+  }
 
   // Subjects
   const subjects = await db.query.examSubjects.findMany({

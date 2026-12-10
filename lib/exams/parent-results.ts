@@ -6,6 +6,8 @@
 import { db } from "@/lib/db";
 import { examinations, examMarks, enrollments } from "@/lib/db/schema";
 import { getHifzResults } from "@/lib/exams/hifz-results";
+import { computeHifzLevelRanks } from "@/lib/exams/hifz-level-ranks";
+import type { HifzLevel } from "@/lib/hifz/level-rules";
 import { and, eq, inArray } from "drizzle-orm";
 
 export type ResultTrack = "hifz" | "madrasa" | "school";
@@ -27,6 +29,11 @@ export interface ParentTrackResult {
   rank: number | null;
   /** Number of students ranked in the class (those with marks). */
   rankOutOf: number | null;
+  /** hifz only — Sub-Junior / Junior / Senior; rank/rankOutOf are then within this level across all Hifz classes */
+  level?: HifzLevel | null;
+  /** hifz only — rank within the class among students of the same level */
+  classRank?: number | null;
+  classRankOutOf?: number | null;
   /** PASS only when every subject has a mark at or above its pass mark; null when there are no subjects. */
   status: "PASS" | "FAILED" | null;
   subjects: ParentResultSubject[];
@@ -143,7 +150,14 @@ export async function getPublishedResultsForStudent(
     // ranked by total over the class's subjects; students with no mark row at all are not ranked.
     let rank: number | null = null;
     let rankOutOf: number | null = null;
-    if (classId && subjects.length > 0) {
+    let levelInfo: Pick<ParentTrackResult, "level" | "classRank" | "classRankOutOf"> = {};
+    if (track === "hifz" && classId && subjects.length > 0) {
+      // Hifz: rank within the student's level (Sub-Junior / Junior / Senior) across all Hifz classes.
+      const lr = (await computeHifzLevelRanks(session.id)).get(studentId);
+      rank = lr?.levelRank ?? null;
+      rankOutOf = lr?.levelOutOf ?? null;
+      levelInfo = { level: lr?.level ?? null, classRank: lr?.classRank ?? null, classRankOutOf: lr?.classOutOf ?? null };
+    } else if (classId && subjects.length > 0) {
       const classSubjectIds = subjects.map((s) => s.id);
       const mates = await db
         .select({ studentId: enrollments.studentId })
@@ -171,6 +185,7 @@ export async function getPublishedResultsForStudent(
       teacher,
       rank,
       rankOutOf,
+      ...levelInfo,
       status: rows.length === 0 ? null : rows.every((r) => r.passed) ? "PASS" : "FAILED",
       subjects: rows,
       totalMax,
