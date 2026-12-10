@@ -1,6 +1,6 @@
 import { requireAdmin } from "@/lib/auth/helpers";
 import { db } from "@/lib/db";
-import { examSessions, examSubjects, classes } from "@/lib/db/schema";
+import { examSessions, examSubjects, classes, academicYears } from "@/lib/db/schema";
 import { eq, and, inArray } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/layout/page-header";
@@ -40,6 +40,20 @@ export default async function AdminExamResultsPage({
     examClasses.sort((a, b) => a.name.localeCompare(b.name));
   }
 
+  // Two classes can share a name (e.g. "HA" of different academic years). Add the year to the
+  // tab label in that case so the tabs are not two identical buttons.
+  const yearIds = [...new Set(examClasses.map(c => c.academicYearId).filter(Boolean))] as string[];
+  const years = yearIds.length > 0
+    ? await db.query.academicYears.findMany({ where: inArray(academicYears.id, yearIds) })
+    : [];
+  const yearLabel = new Map(years.map(y => [y.id, y.label]));
+  const nameCount = new Map<string, number>();
+  for (const c of examClasses) nameCount.set(c.name, (nameCount.get(c.name) ?? 0) + 1);
+  const tabLabel = (c: typeof classes.$inferSelect) =>
+    (nameCount.get(c.name) ?? 0) > 1 && c.academicYearId && yearLabel.get(c.academicYearId)
+      ? `${c.name} (${yearLabel.get(c.academicYearId)})`
+      : c.name;
+
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-4">
@@ -58,22 +72,22 @@ export default async function AdminExamResultsPage({
         </div>
       ) : (
         <Tabs defaultValue={examClasses[0].id} className="space-y-4">
-          <TabsList className="flex flex-wrap h-auto w-full justify-start gap-2 bg-transparent p-0">
+          <TabsList className="flex flex-wrap h-auto group-data-[orientation=horizontal]/tabs:h-auto w-full justify-start gap-2 bg-transparent p-0">
             {examClasses.map(cls => (
-              <TabsTrigger 
-                key={cls.id} 
+              <TabsTrigger
+                key={cls.id}
                 value={cls.id}
-                className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground border"
+                className="flex-none h-9 px-4 border border-border data-active:bg-primary data-active:text-primary-foreground data-active:border-primary"
               >
-                {cls.name}
+                {tabLabel(cls)}
               </TabsTrigger>
             ))}
           </TabsList>
-          
+
           {examClasses.map(cls => (
-            <TabsContent key={cls.id} value={cls.id} className="mt-6">
-              <div className="flex justify-between items-center mb-4">
-                <h3 className="font-semibold text-lg">{cls.name} — Full Results</h3>
+            <TabsContent key={cls.id} value={cls.id} className="mt-2 min-w-0">
+              <div className="flex flex-wrap justify-between items-center gap-2 mb-4">
+                <h3 className="font-semibold text-lg">{tabLabel(cls)} — Full Results</h3>
                 <Link href={`/admin/exams/${exam.id}/marks/${cls.id}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
                   View/Edit Marks
                 </Link>

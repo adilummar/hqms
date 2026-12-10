@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
-import { examSessions, classes, examSubjects, examMarks, examGradeRules, enrollments } from "@/lib/db/schema";
+import { examSessions, classes, examSubjects, examMarks, examGradeRules, enrollments, students as studentsTable } from "@/lib/db/schema";
+import { enrollmentStudentIsActive } from "@/lib/students/active";
 import { eq, and, inArray, asc } from "drizzle-orm";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
@@ -33,30 +34,40 @@ export async function ClassResultReport({
 
   if (subjects.length === 0) return <div>No subjects found for this class.</div>;
 
-  // Students
+  // Students = everyone who has marks in this class's subjects (results are a historical view,
+  // so students who are inactive now still appear) + students actively enrolled in the class,
+  // exactly like the mark-entry screen. We deliberately do NOT filter enrollments by the exam's
+  // academic year: enrollments carry their own (batch) year records that do not line up with
+  // the exam's year, which made this table empty.
+  const subjectIds = subjects.map(s => s.id);
+  const marks: typeof examMarks.$inferSelect[] = await db.query.examMarks.findMany({
+    where: inArray(examMarks.examSubjectId, subjectIds),
+  });
+
   const classEnrollments = await db.query.enrollments.findMany({
     where: and(
       eq(enrollments.classId, classId),
       eq(enrollments.status, "active"),
-      eq(enrollments.academicYearId, exam.academicYearId)
+      enrollmentStudentIsActive()
     ),
     with: { student: true },
   });
-  
-  const students = classEnrollments.map(e => e.student);
 
-  // Marks
-  const subjectIds = subjects.map(s => s.id);
-  const studentIds = students.map(s => s.id);
+  const studentMap = new Map<string, typeof studentsTable.$inferSelect>();
+  for (const e of classEnrollments) if (e.student) studentMap.set(e.student.id, e.student);
+  const missingIds = [...new Set(marks.map(m => m.studentId))].filter(id => !studentMap.has(id));
+  if (missingIds.length > 0) {
+    const extra = await db.query.students.findMany({ where: inArray(studentsTable.id, missingIds) });
+    for (const s of extra) studentMap.set(s.id, s);
+  }
+  const students = [...studentMap.values()];
 
-  let marks: typeof examMarks.$inferSelect[] = [];
-  if (subjectIds.length > 0 && studentIds.length > 0) {
-    marks = await db.query.examMarks.findMany({
-      where: and(
-        inArray(examMarks.examSubjectId, subjectIds),
-        inArray(examMarks.studentId, studentIds)
-      ),
-    });
+  if (students.length === 0) {
+    return (
+      <div className="text-center py-10 text-muted-foreground bg-muted/20 rounded-lg border border-dashed">
+        No students or marks found for this class yet.
+      </div>
+    );
   }
 
   // Grade rules
