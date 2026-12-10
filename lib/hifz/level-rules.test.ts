@@ -45,3 +45,13 @@ test("rankByLevel: level rank across classes by %, class rank within class, ties
   assert.equal(r.get("d")!.levelOutOf, 1);
   assert.equal(r.get("e")!.levelRank, null);
 });
+
+test("juzCountsForExam: one-go / pre-memorized rows count even when typed in after the exam", async () => {
+  const { juzCountsForExam } = await import("../exams/progress-card");
+  const cut = "2026-10-09";
+  assert.equal(juzCountsForExam({ started: "2026-09-01", done: "2026-10-01", notes: null }, cut), true);  // before exam
+  assert.equal(juzCountsForExam({ started: "2026-11-23", done: "2026-11-23", notes: null }, cut), true);  // bulk-entered
+  assert.equal(juzCountsForExam({ started: "2026-12-01", done: "2026-12-01", notes: "Pre-memorized before joining" }, cut), true);
+  assert.equal(juzCountsForExam({ started: "2026-10-20", done: "2026-11-15", notes: null }, cut), false); // finished after exam
+  assert.equal(juzCountsForExam({ started: null, done: null, notes: null }, cut), true);
+});

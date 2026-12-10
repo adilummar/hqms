@@ -109,6 +109,24 @@ function periodLabel(start: string | null, end: string | null, fallback: string)
 const dateStr = (d: Date) => d.toISOString().split("T")[0];
 
 /**
+ * Does a completed Juz-tracker row count towards "Memorized Juz" for an exam ending on `cutoff`?
+ *  - completed on/before the exam date → yes;
+ *  - marked done in one go (start date = completion date, as the Memorized Juz Manager and bulk
+ *    entry record it) or noted "pre-memorized" → yes, whatever the date: these rows record Juz
+ *    memorised earlier, and their date is only the day they were typed in (e.g. the bulk entry
+ *    of 23 Nov 2026). Juz completed through daily entries are started earlier and finished later;
+ *  - no completion date → yes (completed, date unknown).
+ */
+export function juzCountsForExam(
+  c: { started: string | null; done: string | null; notes: string | null },
+  cutoff: string
+): boolean {
+  if (!c.done || c.done <= cutoff) return true;
+  if (/pre-memorized/i.test(c.notes ?? "")) return true;
+  return c.started !== null && c.started === c.done;
+}
+
+/**
  * Hifz Juz values from the existing Hifz systems (never invented):
  *  - Juz to be Obtained = the student's annual Hifz target for the examination's academic year
  *    (student_annual_hifz_targets.target_juz_amount — already reflects manual overrides).
@@ -148,7 +166,7 @@ async function loadSystemJuz(
       : Promise.resolve([] as { studentId: string; pages: string | null; juz: number | null }[]),
     // Completed Juz from the Juz tracker (includes Juz marked "pre-memorized before joining").
     db
-      .select({ studentId: juzTracker.studentId, juz: juzTracker.juzNumber, done: juzTracker.completionDate, notes: juzTracker.notes })
+      .select({ studentId: juzTracker.studentId, juz: juzTracker.juzNumber, started: juzTracker.startDate, done: juzTracker.completionDate, notes: juzTracker.notes })
       .from(juzTracker)
       .where(and(inArray(juzTracker.studentId, studentIds), eq(juzTracker.status, "completed"))),
   ]);
@@ -162,13 +180,11 @@ async function loadSystemJuz(
   }
   for (const [id, list] of byStudent) out.get(id)!.memorized = formatJuzAmount(aggregateStudyToJuz(list));
 
-  // Total Juz memorized = Juz completed in the Juz tracker by the exam date (pre-memorized Juz
-  // always count, whatever date they were marked on). This is the student's real total, so it
-  // takes priority over the this-year Sabaq estimate above, which stays as the fallback.
+  // Total Juz memorized = completed Juz in the Juz tracker that count for this exam. This is the
+  // student's real total, so it takes priority over the this-year Sabaq estimate above (fallback).
   const completedByStudent = new Map<string, Set<number>>();
   for (const c of completed) {
-    const preMemorized = /pre-memorized/i.test(c.notes ?? "");
-    if (!preMemorized && c.done && c.done > cutoff) continue;
+    if (!juzCountsForExam(c, cutoff)) continue;
     const set = completedByStudent.get(c.studentId) ?? new Set<number>();
     set.add(c.juz);
     completedByStudent.set(c.studentId, set);
