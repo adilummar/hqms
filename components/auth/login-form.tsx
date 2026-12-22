@@ -79,11 +79,13 @@ export function LoginForm() {
           type="text"
           autoComplete="username"
           placeholder="Enter your username"
-          className="h-11 border-border focus-visible:ring-foreground"
+          aria-invalid={!!errors.username}
+          aria-describedby={errors.username ? "username-error" : undefined}
+          className="h-12 rounded-xl border-[#cfd8d2] bg-[#f7faf8] px-3.5 focus-visible:border-[#2f6f48] focus-visible:bg-white focus-visible:ring-[#2f6f48]/25 md:text-[15px]"
           {...register("username")}
         />
         {errors.username && (
-          <p className="text-xs text-destructive">{errors.username.message}</p>
+          <p id="username-error" className="text-sm text-destructive">{errors.username.message}</p>
         )}
       </div>
 
@@ -97,26 +99,29 @@ export function LoginForm() {
             type={showPassword ? "text" : "password"}
             autoComplete="current-password"
             placeholder="Enter your password"
-            className="h-11 border-border pr-11 focus-visible:ring-foreground"
+            aria-invalid={!!errors.password}
+            aria-describedby={errors.password ? "password-error" : undefined}
+            className="h-12 rounded-xl border-[#cfd8d2] bg-[#f7faf8] px-3.5 focus-visible:border-[#2f6f48] focus-visible:bg-white focus-visible:ring-[#2f6f48]/25 md:text-[15px] pr-12"
             {...register("password")}
           />
           <button
             type="button"
             onClick={() => setShowPassword(!showPassword)}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+            aria-label={showPassword ? "Hide password" : "Show password"}
+            className="absolute right-0.5 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:text-foreground"
           >
             {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
           </button>
         </div>
         {errors.password && (
-          <p className="text-xs text-destructive">{errors.password.message}</p>
+          <p id="password-error" className="text-sm text-destructive">{errors.password.message}</p>
         )}
       </div>
 
       <Button
         type="submit"
         disabled={isLoading}
-        className="w-full h-11 bg-foreground text-background hover:bg-foreground/90 font-medium"
+        className="h-12 w-full rounded-xl bg-[#2f6f48] text-[15px] font-semibold text-white hover:bg-[#255a3a] focus-visible:ring-[#2f6f48]/40"
       >
         {isLoading ? (
           <>
@@ -124,7 +129,7 @@ export function LoginForm() {
             Signing in...
           </>
         ) : (
-          "Sign In"
+          "Sign in"
         )}
       </Button>
     </form>
