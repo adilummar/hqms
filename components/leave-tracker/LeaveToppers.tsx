@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Trophy } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { rankOf } from "@/lib/ranking";
 
 type Activity = { id: string; name: string; isActive: boolean };
 type LeavePeriodDay = {
@@ -56,6 +57,12 @@ const RANK_STYLES = [
   { badge: "bg-amber-700/20 text-amber-800 border-amber-700/40", label: "🥉 3rd" },
 ];
 
+const PODIUM = [
+  { avatar: "w-16 h-16 bg-[#FFD700]/20 border-[#FFD700]/60 text-lg", step: "bg-[#FFD700]/10 border-[#FFD700]/30 h-24", pct: "text-base text-[#B8860B]" },
+  { avatar: "w-12 h-12 bg-zinc-200/40 border-zinc-300 text-sm", step: "bg-zinc-200/50 border-zinc-300 h-16", pct: "text-sm" },
+  { avatar: "w-12 h-12 bg-amber-700/10 border-amber-700/30 text-sm", step: "bg-amber-700/10 border-amber-700/20 h-12", pct: "text-sm" },
+];
+
 export function LeaveToppers({ period, students, activities, responses }: Props) {
   const [view, setView] = useState<"overall" | "daily">("overall");
   const [selectedDayNum, setSelectedDayNum] = useState<number>(period.days[0]?.dayNumber ?? 1);
@@ -65,13 +72,16 @@ export function LeaveToppers({ period, students, activities, responses }: Props)
 
   const filtered = classFilter === "all" ? students : students.filter((s) => getHifzClass(s) === classFilter);
 
-  const ranked = filtered
+  const scored = filtered
     .map((s) => ({
       ...s,
       score: calcScore(s.id, view === "daily" ? selectedDayNum : null, period, activities, responses),
     }))
     .sort((a, b) => b.score.pct - a.score.pct)
     .filter((s) => s.score.yes > 0);
+  const allPcts = scored.map((s) => s.score.pct);
+  // Equal percentages share a rank; the next percentage takes the next number.
+  const ranked = scored.map((s) => ({ ...s, rank: rankOf(s.score.pct, allPcts) }));
 
   return (
     <div className="space-y-5">
@@ -133,52 +143,35 @@ export function LeaveToppers({ period, students, activities, responses }: Props)
           {ranked.length >= 3 && (
             <div className="bg-gradient-to-b from-[#C9A84C]/5 to-transparent border border-[#C9A84C]/20 rounded-xl p-6">
               <div className="flex items-end justify-center gap-3">
-                {/* 2nd */}
-                <div className="flex flex-col items-center flex-1">
-                  <div className="w-12 h-12 rounded-full bg-zinc-200/40 border-2 border-zinc-300 flex items-center justify-center font-bold text-sm mb-2">
-                    {ranked[1].firstName.charAt(0)}
-                  </div>
-                  <p className="text-xs font-medium text-center truncate w-full">{ranked[1].firstName}</p>
-                  <p className="text-xs text-muted-foreground">{getHifzClass(ranked[1])}</p>
-                  <div className="w-full bg-zinc-200/50 border border-zinc-300 rounded-t-md mt-2 h-16 flex items-center justify-center">
-                    <span className="text-sm font-bold font-jetbrains">{ranked[1].score.pct}%</span>
-                  </div>
-                </div>
-                {/* 1st */}
-                <div className="flex flex-col items-center flex-1">
-                  <div className="text-lg mb-1">👑</div>
-                  <div className="w-16 h-16 rounded-full bg-[#FFD700]/20 border-2 border-[#FFD700]/60 flex items-center justify-center font-bold text-lg mb-2">
-                    {ranked[0].firstName.charAt(0)}
-                  </div>
-                  <p className="text-xs font-bold text-center truncate w-full">{ranked[0].firstName}</p>
-                  <p className="text-xs text-muted-foreground">{getHifzClass(ranked[0])}</p>
-                  <div className="w-full bg-[#FFD700]/10 border border-[#FFD700]/30 rounded-t-md mt-2 h-24 flex items-center justify-center">
-                    <span className="text-base font-bold font-jetbrains text-[#B8860B]">{ranked[0].score.pct}%</span>
-                  </div>
-                </div>
-                {/* 3rd */}
-                <div className="flex flex-col items-center flex-1">
-                  <div className="w-12 h-12 rounded-full bg-amber-700/10 border-2 border-amber-700/30 flex items-center justify-center font-bold text-sm mb-2">
-                    {ranked[2].firstName.charAt(0)}
-                  </div>
-                  <p className="text-xs font-medium text-center truncate w-full">{ranked[2].firstName}</p>
-                  <p className="text-xs text-muted-foreground">{getHifzClass(ranked[2])}</p>
-                  <div className="w-full bg-amber-700/10 border border-amber-700/20 rounded-t-md mt-2 h-12 flex items-center justify-center">
-                    <span className="text-sm font-bold font-jetbrains">{ranked[2].score.pct}%</span>
-                  </div>
-                </div>
+                {/* 2nd, 1st, 3rd in the list; the step and colours follow the rank, so ties look equal */}
+                {[ranked[1], ranked[0], ranked[2]].map((s) => {
+                  const p = PODIUM[s.rank - 1];
+                  return (
+                    <div key={s.id} className="flex flex-col items-center flex-1">
+                      {s.rank === 1 && <div className="text-lg mb-1">👑</div>}
+                      <div className={cn("rounded-full border-2 flex items-center justify-center font-bold mb-2", p.avatar)}>
+                        {s.firstName.charAt(0)}
+                      </div>
+                      <p className={cn("text-xs text-center truncate w-full", s.rank === 1 ? "font-bold" : "font-medium")}>{s.firstName}</p>
+                      <p className="text-xs text-muted-foreground">{getHifzClass(s)}</p>
+                      <div className={cn("w-full border rounded-t-md mt-2 flex items-center justify-center", p.step)}>
+                        <span className={cn("font-bold font-jetbrains", p.pct)}>{s.score.pct}%</span>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}
 
           {/* Full ranked list */}
           <div className="space-y-2">
-            {ranked.map((student, index) => {
-              const rs = RANK_STYLES[index] ?? { badge: "bg-muted text-muted-foreground border-border", label: `#${index + 1}` };
+            {ranked.map((student) => {
+              const rs = RANK_STYLES[student.rank - 1] ?? { badge: "bg-muted text-muted-foreground border-border", label: `#${student.rank}` };
               return (
                 <div key={student.id} className="bg-card border border-border rounded-lg px-4 py-3 flex items-center gap-3">
                   <span className={cn("text-xs font-bold font-jetbrains px-2 py-0.5 rounded-full border flex-shrink-0 min-w-[40px] text-center", rs.badge)}>
-                    {rs.label ?? `#${index + 1}`}
+                    {rs.label}
                   </span>
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium">{student.firstName} {student.lastName ?? ""}</p>

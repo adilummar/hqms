@@ -16,14 +16,14 @@ test("IST month boundaries and rollover", async () => {
   assert.equal(istDateString(new Date("2027-01-01T00:00:00Z")), "2027-01-01");
 });
 
-test("ranking order: pages desc, zero last, ties alphabetical", async () => {
+test("ranking order: pages desc, zero last, ties share a rank and list alphabetically", async () => {
   const { rankByMonthlyPages } = await import("./hifz-monthly-rank");
   const mk = (id: string, firstName: string) => ({ id, firstName, lastName: null });
   const list = [mk("f", "Fahad"), mk("b", "Bilal"), mk("a", "Adil"), mk("c", "Cader"), mk("z", "Zayd"), mk("e", "Ebrahim")];
   const totals = new Map([["a", 85], ["b", 50], ["c", 10], ["e", 50], ["z", 0]]); // f has no entry
   const r = rankByMonthlyPages(list, totals);
   assert.deepEqual(r.map((x) => x.firstName), ["Adil", "Bilal", "Ebrahim", "Cader", "Fahad", "Zayd"]);
-  assert.deepEqual(r.map((x) => x.rank), [1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(r.map((x) => x.rank), [1, 2, 2, 3, 4, 4]);
   assert.equal(r.length, list.length); // nobody dropped
 });
 

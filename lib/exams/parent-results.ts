@@ -8,6 +8,7 @@ import { examinations, examMarks, enrollments } from "@/lib/db/schema";
 import { getHifzResults } from "@/lib/exams/hifz-results";
 import { computeHifzLevelRanks } from "@/lib/exams/hifz-level-ranks";
 import type { HifzLevel } from "@/lib/hifz/level-rules";
+import { rankOf } from "@/lib/ranking";
 import { and, eq, inArray } from "drizzle-orm";
 
 export type ResultTrack = "hifz" | "madrasa" | "school";
@@ -174,7 +175,7 @@ export async function getPublishedResultsForStudent(
       }
       const mine = totals.get(studentId);
       if (mine !== undefined) {
-        rank = 1 + [...totals.values()].filter((t) => t > mine).length;
+        rank = rankOf(mine, totals.values());
         rankOutOf = totals.size;
       }
     }

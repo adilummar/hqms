@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { rankOf } from "@/lib/ranking";
 
 interface Topper {
   id: string;
@@ -37,13 +38,13 @@ export function ToppersList({ toppers, month }: Props) {
         </div>
       ) : (
         <div className="divide-y divide-border">
-          {toppers.map((topper, idx) => (
+          {toppers.map((topper) => (
             <div key={topper.id} className="px-5 py-3 flex items-center gap-3">
               {/* Rank */}
               <div className="w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0 text-sm font-medium font-jetbrains
                 bg-foreground text-background"
               >
-                {idx + 1}
+                {rankOf(topper.actual, toppers.map((t) => t.actual))}
               </div>
               {/* Name */}
               <div className="flex-1 min-w-0">

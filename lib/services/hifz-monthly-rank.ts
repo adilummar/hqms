@@ -3,6 +3,7 @@
 // Asia/Kolkata, up to and including today. Sabaq Juz and Daura are revision and are not
 // counted; remarks-only entries have null sabaq_pages and add nothing. The table has no
 // soft-delete column, so there is nothing to exclude.
+import { rankOf } from "@/lib/ranking";
 import { db } from "@/lib/db";
 import { hifzDailyEntries } from "@/lib/db/schema";
 import { and, gte, inArray, lte, sql } from "drizzle-orm";
@@ -51,11 +52,12 @@ export async function getMonthlySabaqPages(
   return totals;
 }
 
-/** Highest pages first; ties (incl. zero) alphabetical by first then last name. */
+/** Highest pages first; equal pages (incl. zero) share a rank and are listed alphabetically. */
 export function rankByMonthlyPages<T extends { id: string; firstName: string; lastName: string | null }>(
   list: T[],
   totals: Map<string, number>
 ): (T & { monthlyPages: number; rank: number })[] {
+  const allPages = list.map((s) => totals.get(s.id) ?? 0);
   return list
     .map((s) => ({ ...s, monthlyPages: totals.get(s.id) ?? 0 }))
     .sort(
@@ -64,5 +66,5 @@ export function rankByMonthlyPages<T extends { id: string; firstName: string; la
         a.firstName.localeCompare(b.firstName, undefined, { sensitivity: "base" }) ||
         (a.lastName ?? "").localeCompare(b.lastName ?? "", undefined, { sensitivity: "base" })
     )
-    .map((s, i) => ({ ...s, rank: i + 1 }));
+    .map((s) => ({ ...s, rank: rankOf(s.monthlyPages, allPages) }));
 }

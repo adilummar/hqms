@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { levelForBatch, subJuniorBatchOn, parseLevelConfig } from "./level-rules";
 import { rankByLevel } from "../exams/hifz-level-ranks";
+import { rankOf } from "../ranking";
 
 test("levelForBatch: Sub-Junior batch, one older = Junior, older = Senior", () => {
   assert.equal(levelForBatch(16, 16), "sub_junior");
@@ -44,6 +45,19 @@ test("rankByLevel: level rank across classes by %, class rank within class, ties
   assert.equal(r.get("d")!.levelRank, 1);
   assert.equal(r.get("d")!.levelOutOf, 1);
   assert.equal(r.get("e")!.levelRank, null);
+});
+
+test("rankByLevel: after a tie the next student takes the next number (1, 1, 2, 3)", () => {
+  const row = (studentId: string, total: number) => ({ studentId, classId: "HA", level: "senior" as const, total, max: 100 });
+  const r = rankByLevel([row("a", 81.5), row("b", 81.5), row("c", 79), row("d", 73.5)]);
+  assert.deepEqual(["a", "b", "c", "d"].map((id) => r.get(id)!.levelRank), [1, 1, 2, 3]);
+  assert.deepEqual(["a", "b", "c", "d"].map((id) => r.get(id)!.classRank), [1, 1, 2, 3]);
+});
+
+test("rankOf: ties survive decimal rounding; an empty list ranks first", () => {
+  assert.equal(rankOf(0.3, [0.1 + 0.2, 0.3]), 1);
+  assert.equal(rankOf(5, [9, 9, 7, 5]), 3);
+  assert.equal(rankOf(5, []), 1);
 });
 
 test("juzCountsForExam: one-go / pre-memorized rows count even when typed in after the exam", async () => {

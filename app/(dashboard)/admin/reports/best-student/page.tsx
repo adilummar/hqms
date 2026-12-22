@@ -5,6 +5,7 @@ import { getAllStudentsRawMetrics } from "@/lib/actions/reports-best";
 import { db } from "@/lib/db";
 import { settings } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
+import { rankOf } from "@/lib/ranking";
 import Link from "next/link";
 import {
   BEST_STUDENT_SETTINGS_KEY,
@@ -57,19 +58,14 @@ export default async function BestStudentReportPage({ searchParams }: Props) {
   const scoring = scoringTurnedOff ? null : savedScoring;
 
   // With a saved marks configuration: score every student, sort by total, assign
-  // competition ranks (equal totals share a rank). Without one: raw metrics only.
+  // ranks (equal totals share a rank, the next total takes the next number). Without one: raw metrics only.
   const scored = rawRows.map((row) => ({
     ...row,
     marks: scoring ? computeBestStudentMarks(row, scoring) : null,
   }));
   if (scoring) scored.sort((a, b) => b.marks!.total - a.marks!.total);
-  const rows = scored.map((row, idx) => {
-    if (!row.marks) return { ...row, rank: null as number | null };
-    const firstEqual = scored.findIndex(
-      (r) => Math.abs(r.marks!.total - row.marks!.total) < 1e-9
-    );
-    return { ...row, rank: (firstEqual === -1 ? idx : firstEqual) + 1 };
-  });
+  const allTotals = scored.flatMap((r) => (r.marks ? [r.marks.total] : []));
+  const rows = scored.map((row) => ({ ...row, rank: row.marks ? rankOf(row.marks.total, allTotals) : null }));
 
   return (
     <div>

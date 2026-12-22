@@ -23,6 +23,7 @@ import { loadCardTeachers } from "@/lib/exams/card-teachers";
 import { aggregateStudyToJuz } from "@/lib/utils/juz-calculator";
 import { computeHifzLevelRanks, type HifzLevelRank } from "@/lib/exams/hifz-level-ranks";
 import type { HifzLevel } from "@/lib/hifz/level-rules";
+import { rankOf } from "@/lib/ranking";
 import { and, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 
 export type CardTrack = "hifz" | "madrasa" | "school";
@@ -375,7 +376,7 @@ export async function buildProgressCardsBatch(
           if (t !== undefined) totals.push(t);
         }
         const myTotal = totalFor(subjectIds, studentId);
-        rank = myTotal === undefined ? null : 1 + totals.filter((t) => t > myTotal).length;
+        rank = myTotal === undefined ? null : rankOf(myTotal, totals);
       }
 
       const teacher =

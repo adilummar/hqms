@@ -6,10 +6,11 @@
 //   - classRank: within the student's own Hifz class — by total marks.
 // Ranking pool: every student with at least one mark row in the Hifz session (results are a
 // historical record, so students who left later still keep their place). Ties share a rank
-// (1, 2, 2, 4). Students with no level (no batch) are not ranked.
+// and the next score takes the next number (1, 2, 2, 3). Students with no level (no batch) are not ranked.
 import { db } from "@/lib/db";
 import { examSessions, examMarks, examinations } from "@/lib/db/schema";
 import { eq, inArray } from "drizzle-orm";
+import { rankOf } from "@/lib/ranking";
 import { loadStudentLevels, todayStr, type HifzLevel } from "@/lib/hifz/levels";
 
 export interface HifzLevelRank {
@@ -34,8 +35,6 @@ export interface ScoreRow {
   max: number;
 }
 
-const EPS = 1e-9;
-
 /** Pure ranking step (exported for tests). */
 export function rankByLevel(rows: ScoreRow[]): Map<string, HifzLevelRank> {
   const out = new Map<string, HifzLevelRank>();
@@ -51,9 +50,9 @@ export function rankByLevel(rows: ScoreRow[]): Map<string, HifzLevelRank> {
     out.set(r.studentId, {
       ...r,
       percentage: p,
-      levelRank: 1 + sameLevel.filter((x) => pct(x) > p + EPS).length,
+      levelRank: rankOf(p, sameLevel.map(pct)),
       levelOutOf: sameLevel.length,
-      classRank: 1 + sameClass.filter((x) => x.total > r.total + EPS).length,
+      classRank: rankOf(r.total, sameClass.map((x) => x.total)),
       classOutOf: sameClass.length,
     });
   }

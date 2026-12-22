@@ -123,6 +123,7 @@ export function HifzLevelResultsTable({ data, allClasses }: { data: HifzResultsV
       </div>
       <p className="text-xs text-muted-foreground">
         Rank (Level) compares students of the same level across all Hifz classes, by percentage. Rank (Class) compares students of the same level within their class.
+        Equal marks share a rank and the next student takes the next number (1, 1, 2).
       </p>
     </div>
   );

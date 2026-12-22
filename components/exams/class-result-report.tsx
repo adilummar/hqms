@@ -3,6 +3,7 @@ import { examSessions, classes, examSubjects, examMarks, examGradeRules, enrollm
 import { enrollmentStudentIsActive } from "@/lib/students/active";
 import { getHifzLevelResults } from "@/lib/exams/hifz-level-results";
 import { HifzLevelResultsTable } from "@/components/exams/hifz-level-results-table";
+import { rankOf } from "@/lib/ranking";
 import { eq, and, inArray, asc } from "drizzle-orm";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
@@ -129,8 +130,10 @@ export async function ClassResultReport({
     };
   });
 
-  // Sort by total marks descending (Ranking)
+  // Highest total first. Ranks follow the same rule as the progress card: equal totals share a rank.
   studentResults.sort((a, b) => b.totalObtained - a.totalObtained);
+  const allTotals = studentResults.map((r) => r.totalObtained);
+  const ranked = studentResults.map((r) => ({ ...r, rank: rankOf(r.totalObtained, allTotals) }));
 
   return (
     <div className="rounded-md border bg-card overflow-x-auto">
@@ -149,11 +152,14 @@ export async function ClassResultReport({
           </TableRow>
         </TableHeader>
         <TableBody>
-          {studentResults.map((row, index) => (
+          {ranked.map((row) => (
             <TableRow key={row.student.id} className="hover:bg-muted/30">
               <TableCell className="text-center font-medium">
                 {row.resultStatus === "passed" ? (
-                  index < 3 ? <Trophy className={`inline-block w-4 h-4 ${index === 0 ? "text-amber-400" : index === 1 ? "text-slate-400" : "text-amber-700"}`} /> : index + 1
+                  <span className="inline-flex items-center gap-1">
+                    {row.rank <= 3 && <Trophy className={`w-4 h-4 ${row.rank === 1 ? "text-amber-400" : row.rank === 2 ? "text-slate-400" : "text-amber-700"}`} />}
+                    {row.rank}
+                  </span>
                 ) : "-"}
               </TableCell>
               <TableCell className="font-medium whitespace-nowrap">
