@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { CardTrackData } from "./progress-card";
-import { columnLabel, standardLabel, subjectColumns } from "./progress-card-view";
+import { classForShortcut, classOptionLabel, columnLabel, standardLabel, subjectColumns } from "./progress-card-view";
 import { arabicOutline, isPureArabic, type ShapingFont } from "./arabic-glyphs";
 
 test("Madrasa Thareekh prints in Arabic however it is spelled", () => {
@@ -50,4 +50,12 @@ test("only numeric Madrasa standards become Roman numerals", () => {
   assert.equal(standardLabel(track("madrasa", "15", [])), "15");
   assert.equal(standardLabel(track("school", "8", [])), "8");
   assert.equal(standardLabel(track("school", "hs2", [])), "HS2");
+});
+
+test("two classes named HA: the shortcut opens the one with students and the list tells them apart", () => {
+  const c = (id: string, className: string, studentCount: number, track = "hifz") => ({ id, track, className, studentCount });
+  const options = [c("old", "HA", 0), c("now", "HA", 13), c("hb", "HB", 12), c("m", "HA", 40, "madrasa")];
+  assert.equal(classForShortcut(options, "hifz", "HA")?.id, "now");
+  assert.equal(classForShortcut(options, "hifz", "HC"), undefined);
+  assert.deepEqual(options.map((o) => classOptionLabel(o, options)), ["HA (no students)", "HA (13 students)", "HB", "HA"]);
 });

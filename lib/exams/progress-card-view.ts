@@ -107,6 +107,22 @@ export function cardFileStem(admissionNumber: string, studentName: string): stri
   return [clean(admissionNumber), clean(studentName)].filter(Boolean).join("-") || "progress-card";
 }
 
+interface NamedClass { track: string; className: string; studentCount: number }
+
+/** The class a name shortcut opens. Names can repeat (an old, empty "HA" beside the current one): most students wins. */
+export function classForShortcut<C extends NamedClass>(options: C[], track: string, name: string): C | undefined {
+  return options
+    .filter((c) => c.track === track && c.className.trim() === name)
+    .sort((a, b) => b.studentCount - a.studentCount)[0];
+}
+
+/** Class name for a list; same-named classes also show how many students they have. */
+export function classOptionLabel(c: NamedClass, options: NamedClass[]): string {
+  const same = options.filter((o) => o.track === c.track && o.className.trim() === c.className.trim());
+  if (same.length < 2) return c.className;
+  return `${c.className} (${c.studentCount === 0 ? "no students" : `${c.studentCount} student${c.studentCount === 1 ? "" : "s"}`})`;
+}
+
 /** Makes names unique inside one ZIP: a, a → a, a-2 */
 export function uniqueName(name: string, used: Set<string>): string {
   let candidate = name;

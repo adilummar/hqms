@@ -15,13 +15,13 @@ import {
   type CardTeacherRow,
   type RenderedCard,
 } from "@/lib/actions/progress-cards-bulk";
-import { uniqueName } from "@/lib/exams/progress-card-view";
+import { classForShortcut, classOptionLabel, uniqueName } from "@/lib/exams/progress-card-view";
 
 type Track = "school" | "madrasa" | "hifz";
 interface Props {
   years: { id: string; label: string }[];
   exams: { id: string; name: string; academicYearId: string }[];
-  classOptions: { examinationId: string; track: Track; classId: string; className: string }[];
+  classOptions: { examinationId: string; track: Track; classId: string; className: string; studentCount: number }[];
 }
 
 const BATCH = 5; // students per server request (keeps every request short)
@@ -91,7 +91,7 @@ export function BulkProgressCards({ years, exams, classOptions }: Props) {
   const year = years.find((y) => y.id === yearId);
   const cls = examClasses.find((c) => c.classId === classId);
   const isHifz = cls?.track === "hifz";
-  const quickClasses = QUICK_CLASSES.map((n) => examClasses.find((c) => c.track === "hifz" && c.className === n)).filter(
+  const quickClasses = QUICK_CLASSES.map((n) => classForShortcut(examClasses, "hifz", n)).filter(
     (c): c is (typeof examClasses)[number] => !!c
   );
 
@@ -297,7 +297,7 @@ export function BulkProgressCards({ years, exams, classOptions }: Props) {
             <option value="">Select class</option>
             {TRACK_ORDER.filter((t) => classes.some((c) => c.track === t)).map((t) => (
               <optgroup key={t} label={TRACK_LABEL[t]}>
-                {classes.filter((c) => c.track === t).map((c) => <option key={c.classId} value={c.classId}>{c.className}</option>)}
+                {classes.filter((c) => c.track === t).map((c) => <option key={c.classId} value={c.classId}>{classOptionLabel(c, examClasses)}</option>)}
               </optgroup>
             ))}
           </select>
