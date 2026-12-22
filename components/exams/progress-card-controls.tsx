@@ -77,7 +77,6 @@ export function ProgressCardControls({ examinationId, students, studentId, curre
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!defaults) return;
-    if (defaults.hasHifz && !form.toBeObtained.trim()) { toast.error("Enter the Juz to be obtained"); return; }
     if (defaults.hasMadrasa && !form.madrasaTeacher.trim()) { toast.error("Enter the Madrasa class teacher"); return; }
     if (defaults.hasSchool && !form.schoolTeacher.trim()) { toast.error("Enter the School class teacher"); return; }
 
@@ -191,7 +190,7 @@ export function ProgressCardControls({ examinationId, students, studentId, curre
                     )}
                     <div className="grid grid-cols-2 gap-3">
                       <div>
-                        <label className="block text-sm font-medium mb-1">Juz to be Obtained{defaults.hasHifz && <span className="text-red-500"> *</span>}</label>
+                        <label className="block text-sm font-medium mb-1">Juz to be Obtained</label>
                         <input className={input} value={form.toBeObtained} onChange={set("toBeObtained")} placeholder="e.g. 22" inputMode="decimal" autoFocus />
                       </div>
                       <div>
@@ -220,13 +219,13 @@ export function ProgressCardControls({ examinationId, students, studentId, curre
                 )}
                 {defaults.hasMadrasa && (
                   <div>
-                    <label className="block text-sm font-medium mb-1">Madrasa class teacher ({defaults.madrasaClass}) <span className="text-red-500">*</span></label>
+                    <label className="block text-sm font-medium mb-1">Hifz Madrasa class teacher ({defaults.madrasaClass}) <span className="text-red-500">*</span></label>
                     <input className={input} value={form.madrasaTeacher} onChange={set("madrasaTeacher")} placeholder="e.g. Hafiz Irshad Hudawi" />
                   </div>
                 )}
                 {defaults.hasSchool && (
                   <div>
-                    <label className="block text-sm font-medium mb-1">School class teacher ({defaults.schoolClass}) <span className="text-red-500">*</span></label>
+                    <label className="block text-sm font-medium mb-1">Hifz School class teacher ({defaults.schoolClass}) <span className="text-red-500">*</span></label>
                     <input className={input} value={form.schoolTeacher} onChange={set("schoolTeacher")} placeholder="e.g. Abdul Rasheed Hudawi" />
                   </div>
                 )}

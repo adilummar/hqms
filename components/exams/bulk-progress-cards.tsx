@@ -48,10 +48,10 @@ const slug = (s: string) => s.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/
 /** Hifz classes offered as one-click shortcuts */
 const QUICK_CLASSES = ["HA", "HB", "HC"];
 const TRACK_ORDER: Track[] = ["hifz", "madrasa", "school"];
-/** A Juz amount 0–30 in whole or half steps (same rule as the server) */
+/** Blank (prints "—"), or a Juz amount 0–30 in whole or half steps (same rule as the server) */
 const isValidJuz = (v: string) => {
   const t = v.trim();
-  if (t === "") return false;
+  if (t === "") return true;
   const n = Number(t);
   return Number.isFinite(n) && n >= 0 && n <= 30 && Math.round(n * 2) === n * 2;
 };
@@ -70,6 +70,8 @@ export function BulkProgressCards({ years, exams, classOptions }: Props) {
   const [teachers, setTeachers] = useState<CardTeacherRow[]>([]);
   const [teacherNames, setTeacherNames] = useState<Record<string, string>>({});
   const [savingTeachers, setSavingTeachers] = useState(false);
+  /** One "Juz to be obtained" to copy to every selected student */
+  const [juzForAll, setJuzForAll] = useState("");
   const [downloading, setDownloading] = useState<string | null>(null);
   const [loadingRoster, setLoadingRoster] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -100,7 +102,7 @@ export function BulkProgressCards({ years, exams, classOptions }: Props) {
     if (from === "year") { setExamId(""); }
     if (from === "year" || from === "exam") { setTrack(""); }
     if (from !== "class") { setClassId(""); }
-    setRoster(null); setHifzInfo(null); setJuz({}); setTeachers([]); setTeacherNames({}); setSelected(new Set()); setResults([]); setError(null); setQuery("");
+    setRoster(null); setHifzInfo(null); setJuz({}); setJuzForAll(""); setTeachers([]); setTeacherNames({}); setSelected(new Set()); setResults([]); setError(null); setQuery("");
   };
 
   function pickClass(id: string) {
@@ -148,7 +150,7 @@ export function BulkProgressCards({ years, exams, classOptions }: Props) {
     }
   }
 
-  /** Hifz: checks every student has a valid value, saves changed values to the exam when allowed. */
+  /** Hifz: checks typed values are valid (blank is allowed), saves changed values to the exam when allowed. */
   async function prepareJuz(ids: string[]): Promise<Record<string, string> | null> {
     if (!isHifz || !roster) return {};
     const bad = ids.filter((id) => !isValidJuz(juz[id] ?? ""));
@@ -157,8 +159,11 @@ export function BulkProgressCards({ years, exams, classOptions }: Props) {
       toast.error(`Enter a valid Juz to be obtained (0–30, whole or half) for ${bad.length} student${bad.length === 1 ? "" : "s"}: ${names}${bad.length > 3 ? "…" : ""}`);
       return null;
     }
-    const map = Object.fromEntries(ids.map((id) => [id, juz[id].trim()]));
-    const changed = ids.filter((id) => Number(map[id]) !== Number(roster.find((r) => r.id === id)?.toBeObtained || NaN));
+    const map = Object.fromEntries(ids.map((id) => [id, (juz[id] ?? "").trim()]));
+    const changed = ids.filter((id) => {
+      const stored = roster.find((r) => r.id === id)?.toBeObtained ?? "";
+      return map[id] === "" || stored === "" ? map[id] !== stored : Number(map[id]) !== Number(stored);
+    });
     if (hifzInfo?.canSave && changed.length) {
       const res = await saveBulkJuzToBeObtained({
         examinationId: examId,
@@ -173,6 +178,13 @@ export function BulkProgressCards({ years, exams, classOptions }: Props) {
     }
     return map;
   }
+
+  /** Copies one value to every selected student (typed values are replaced). */
+  function fillJuz() {
+    if (!juzForAll.trim() || !isValidJuz(juzForAll)) { toast.error("Enter a Juz amount from 0 to 30, whole or half"); return; }
+    setJuz((p) => ({ ...p, ...Object.fromEntries([...selected].map((id) => [id, juzForAll.trim()])) }));
+  }
+  const blankJuz = isHifz ? [...selected].filter((id) => !(juz[id] ?? "").trim()).length : 0;
 
   const q = query.trim().toLowerCase();
   const visible = (roster ?? []).filter((s) => !q || s.name.toLowerCase().includes(q) || s.admissionNumber.toLowerCase().includes(q));
@@ -357,7 +369,8 @@ export function BulkProgressCards({ years, exams, classOptions }: Props) {
                 <div>
                   <h3 className="text-sm font-semibold">Class teachers</h3>
                   <p className="text-xs text-muted-foreground mt-0.5">
-                    Printed on every card of the class in this exam. Saved when you click Save or generate cards.
+                    Type the mentor, Hifz Madrasa and Hifz School teachers here. Printed on every card of the class in this exam; saved when
+                    you click Save teachers or generate cards.
                   </p>
                 </div>
                 <Button
@@ -373,7 +386,7 @@ export function BulkProgressCards({ years, exams, classOptions }: Props) {
                 {teachers.map((t) => (
                   <div key={t.classId}>
                     <label htmlFor={`teacher-${t.classId}`} className="block text-xs text-muted-foreground mb-1">
-                      {t.track === "hifz" ? `Mentor (${t.className})` : `${TRACK_LABEL[t.track]} class teacher (${t.className})`}
+                      {t.track === "hifz" ? `Mentor (${t.className})` : `Hifz ${TRACK_LABEL[t.track]} class teacher (${t.className})`}
                     </label>
                     <Input
                       id={`teacher-${t.classId}`}
@@ -394,7 +407,28 @@ export function BulkProgressCards({ years, exams, classOptions }: Props) {
               <p>
                 Enter the <strong className="text-foreground">Juz to be obtained</strong> for each student (0–30, whole or half Juz).
                 It is printed on the progress card. Values are pre-filled from this exam, or from the student&apos;s annual Hifz target.
+                It can be left blank: the card then prints &quot;—&quot;, or the annual target if the student has one.
               </p>
+              <div className="flex flex-wrap items-center gap-2 py-1">
+                <label htmlFor="juz-for-all" className="text-foreground">Same Juz for all selected students:</label>
+                <input
+                  id="juz-for-all"
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  max={30}
+                  step={0.5}
+                  placeholder="Juz"
+                  value={juzForAll}
+                  disabled={running}
+                  onChange={(e) => setJuzForAll(e.target.value)}
+                  className="h-8 w-24 px-2 text-sm border border-border rounded-sm bg-background text-foreground font-jetbrains"
+                />
+                <Button variant="outline" size="sm" disabled={running || selected.size === 0 || !juzForAll.trim()} onClick={fillJuz}>
+                  Fill {selected.size}
+                </Button>
+                {blankJuz > 0 && <span>{blankJuz} selected without a value</span>}
+              </div>
               {hifzInfo?.canSave ? (
                 <p>Changed values are saved to this exam when you generate or download cards.</p>
               ) : (
