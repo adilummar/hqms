@@ -174,10 +174,17 @@ test("progress card: all tracks, Hifz Juz values, isolation", { skip: !isLocal &
       // same student, other examination: nothing leaks across exams
       const e1 = (await trackKeys(1, "all")).tracks.find((x) => x.track === "hifz")!;
       assert.equal(e1.toBeObtained, null);
-      // daily Hifz progress is never used: give the student completed Juz and confirm nothing changes
-      await db.insert(S.juzTracker).values({ studentId: stu.onlyHifz.id, juzNumber: 5, status: "completed" });
-      assert.equal(((await trackKeys(2, "onlyHifz")).tracks.find((x) => x.track === "hifz")!).memorizedJuz, null);
-      await db.delete(S.juzTracker).where(eq(S.juzTracker.studentId, stu.onlyHifz.id));
+      // Nothing stored for the exam → completed Juz in the Juz tracker are counted;
+      // a value stored for the exam always wins over the tracker.
+      await db.insert(S.juzTracker).values([
+        { studentId: stu.onlyHifz.id, juzNumber: 5, status: "completed" },
+        { studentId: stu.all.id, juzNumber: 5, status: "completed" },
+      ]);
+      const memorized = async (who: "onlyHifz" | "all") =>
+        (await trackKeys(2, who)).tracks.find((x) => x.track === "hifz")!.memorizedJuz;
+      assert.equal(await memorized("onlyHifz"), "1");
+      assert.equal(await memorized("all"), "19.5");
+      await db.delete(S.juzTracker).where(inArray(S.juzTracker.studentId, [stu.onlyHifz.id, stu.all.id]));
     });
 
     await t.test("a student with only Juz values (no Hifz marks yet) still gets a clear Hifz section", async () => {
