@@ -7,6 +7,7 @@ import path from "node:path";
 import React from "react";
 import { Document, Page, View, Text, Svg, Path, Font, renderToBuffer } from "@react-pdf/renderer";
 import type { CardTrackData, ProgressCardData } from "@/lib/exams/progress-card";
+import { arabicOutline, isPureArabic, type ShapingFont } from "@/lib/exams/arabic-glyphs";
 import { SECTION_TITLE, columnLabel, metaLeft, metaRight } from "@/lib/exams/progress-card-view";
 
 const GREEN = "#2f7d46";
@@ -25,6 +26,21 @@ function ensureFonts() {
   });
   Font.registerHyphenationCallback((w: string) => [w]); // never split words
   fontsReady = true;
+}
+
+const ARABIC_FACE = { fontFamily: "NotoNaskh", fontWeight: 700, fontStyle: "normal" as const };
+
+/** Pure-Arabic text drawn as an outline so its dots sit where the font puts them (see arabic-glyphs.ts). */
+function ArabicText({ text, size, color, style }: { text: string; size: number; color: string; style?: object }) {
+  // Loaded by renderProgressCardPdf before rendering starts.
+  const font = Font.getFont(ARABIC_FACE)?.data as unknown as ShapingFont;
+  const o = arabicOutline(font, text);
+  const k = size / o.unitsPerEm;
+  return (
+    <Svg viewBox={`0 0 ${o.width} ${o.height}`} style={{ width: o.width * k, height: o.height * k, maxWidth: "100%", ...style }}>
+      <Path d={o.d} fill={color} />
+    </Svg>
+  );
 }
 
 const ARABIC = /[؀-ۿ]/;
@@ -98,7 +114,11 @@ function Track({ t }: { t: CardTrackData }) {
               const size = ARABIC.test(label) ? headSize + 2 : headSize;
               return (
                 <View key={i} style={{ ...subjCell, paddingVertical: 3 }}>
-                  <T style={{ color: "#ffffff", fontSize: size, textAlign: "center" }}>{label}</T>
+                  {isPureArabic(label) ? (
+                    <ArabicText text={label} size={size} color="#ffffff" />
+                  ) : (
+                    <T style={{ color: "#ffffff", fontSize: size, textAlign: "center" }}>{label}</T>
+                  )}
                 </View>
               );
             })}
@@ -142,9 +162,7 @@ function CardPage({ data }: { data: ProgressCardData }) {
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center" }}>
         <Logo />
         <View style={{ alignItems: "flex-start", paddingLeft: 8 }}>
-          <Text style={{ fontFamily: "NotoNaskh", fontWeight: 700, fontSize: 16, color: "#c9a227", alignSelf: "flex-end" }}>
-            كلية تحفيظ القرآن لمجمع مليبار الإسلامي
-          </Text>
+          <ArabicText text="كلية تحفيظ القرآن لمجمع مليبار الإسلامي" size={16} color="#c9a227" style={{ alignSelf: "flex-end" }} />
           <Text style={{ fontFamily: "Helvetica-Bold", fontSize: 19, color: GREEN, marginTop: 1 }}>
             MIC THAHFEEZUL QUR&apos;AN COLLEGE
           </Text>
@@ -204,6 +222,7 @@ function CardPage({ data }: { data: ProgressCardData }) {
 /** One PDF buffer containing one page per card (a single card = a one-page PDF). */
 export async function renderProgressCardPdf(cards: ProgressCardData[]): Promise<Buffer> {
   ensureFonts();
+  await Font.load(ARABIC_FACE);
   const doc = (
     <Document title={cards.length === 1 ? `Progress Report - ${cards[0].studentName}` : "Progress Reports"} author="MIC Thahfeezul Qur'an College">
       {cards.map((c, i) => <CardPage key={i} data={c} />)}

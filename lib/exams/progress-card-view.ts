@@ -20,7 +20,7 @@ export function columnLabel(track: CardTrackData["track"], name: string) {
   if (track === "madrasa") {
     if (/lisan|لسان/.test(n)) return "لسان";
     if (/fiqh|فقه/.test(n)) return "فقه";
-    if (/tar[ie]*kh|تاريخ/.test(n)) return "تاريخ";
+    if (/th?ar[ie]*kh|تاريخ/.test(n)) return "تاريخ";
     if (/duroos|durus|دروس/.test(n)) return "دروس";
   }
   if (track === "school") {
