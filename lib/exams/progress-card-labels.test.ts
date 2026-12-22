@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { columnLabel } from "./progress-card-view";
+import type { CardTrackData } from "./progress-card";
+import { columnLabel, standardLabel, subjectColumns } from "./progress-card-view";
 import { arabicOutline, isPureArabic, type ShapingFont } from "./arabic-glyphs";
 
 test("Madrasa Thareekh prints in Arabic however it is spelled", () => {
@@ -27,4 +28,26 @@ test("arabicOutline keeps the font's vertical dot offsets", () => {
   assert.deepEqual(calls, [[1, 0, 0, -1, 92, 1276], [1, 0, 0, -1, 0, 1000]]);
   assert.equal(o.width, 400);
   assert.equal(o.height, 1500);
+});
+
+const track = (t: "hifz" | "madrasa" | "school", className: string, names: string[]) =>
+  ({ track: t, className, teacher: "T", rank: 1, status: "PASS", subjects: names.map((name, i) => ({ name, maxMark: 100, scored: i })), totalMax: 0, totalScored: 0 }) as CardTrackData;
+
+test("subjects print in the paper card's order and keep their own marks; others follow", () => {
+  assert.deepEqual(
+    subjectColumns(track("madrasa", "8", ["Lisan", "Fiqh", "Duroos", "Thareekh"])).map((s) => [s.label, s.scored]),
+    [["لسان", 0], ["فقه", 1], ["تاريخ", 3], ["دروس", 2]]
+  );
+  assert.deepEqual(
+    subjectColumns(track("school", "HS4", ["MLM", "English", "Physics", "Hindi", "Biology"])).map((s) => s.label),
+    ["ENG", "MLM", "HND", "PHY", "BIO"]
+  );
+});
+
+test("only numeric Madrasa standards become Roman numerals", () => {
+  assert.equal(standardLabel(track("madrasa", "8", [])), "VIII");
+  assert.equal(standardLabel(track("madrasa", "8 A", [])), "8 A");
+  assert.equal(standardLabel(track("madrasa", "15", [])), "15");
+  assert.equal(standardLabel(track("school", "8", [])), "8");
+  assert.equal(standardLabel(track("school", "hs2", [])), "HS2");
 });

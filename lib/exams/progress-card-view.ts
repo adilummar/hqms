@@ -45,6 +45,30 @@ export function columnLabel(track: CardTrackData["track"], name: string) {
   return name.toUpperCase();
 }
 
+// Left-to-right subject order on the paper card; anything else follows in the exam's own order.
+const PAPER_ORDER: Record<CardTrackData["track"], string[]> = {
+  hifz: ["HIFZ", "QIRATH", "TAJWEED"],
+  madrasa: ["لسان", "فقه", "تاريخ", "دروس"],
+  school: ["ENG", "MLM", "HND", "SCI", "MTS"],
+};
+
+/** Subjects with their printed header, in the paper card's order. */
+export function subjectColumns(t: CardTrackData) {
+  const order = PAPER_ORDER[t.track];
+  const pos = (label: string) => (order.includes(label) ? order.indexOf(label) : order.length);
+  return t.subjects
+    .map((s) => ({ ...s, label: columnLabel(t.track, s.name) }))
+    .sort((a, b) => pos(a.label) - pos(b.label)); // stable: unknown subjects keep their order
+}
+
+/** Madrasa standards print as Roman numerals ("8" → "VIII"); any other class name is left alone. */
+export function standardLabel(t: CardTrackData): string {
+  const roman = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
+  const name = (t.className ?? "").trim();
+  if (t.track === "madrasa" && /^\d+$/.test(name)) return roman[Number(name) - 1] ?? name;
+  return name.toUpperCase();
+}
+
 /** "2" → "2 Juz", "1.25" → "1.25 Juz"; anything non-numeric (a typed note) is left alone. */
 export function juzDisplay(v: string | null | undefined): string | null {
   if (v === null || v === undefined || v === "") return null;
@@ -60,7 +84,7 @@ export function metaLeft(t: CardTrackData): [string, string | null][] {
         ["To be Obtained", t.toBeObtained?.trim() || null],
       ]
     : [
-        ["Standard", t.className ? t.className.toUpperCase() : t.className],
+        ["Standard", standardLabel(t) || null],
         ["Class Teacher", t.teacher ? t.teacher.toUpperCase() : t.teacher],
       ];
 }
