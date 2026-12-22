@@ -27,6 +27,7 @@ export function columnLabel(track: CardTrackData["track"], name: string) {
     if (/^eng/.test(n)) return "ENG";
     if (/^mal/.test(n)) return "MLM";
     if (/^hin/.test(n)) return "HND";
+    if (/^evs\W*soc/.test(n)) return "SOC"; // "EVS SOCIAL", beside "EVS SCIENCE"
     if (/^(sci|evs)/.test(n)) return "SCI";
     if (/^(math|mts)/.test(n)) return "MTS";
     if (/^(arab|arb)/.test(n)) return "ARB";
@@ -49,7 +50,7 @@ export function columnLabel(track: CardTrackData["track"], name: string) {
 const PAPER_ORDER: Record<CardTrackData["track"], string[]> = {
   hifz: ["HIFZ", "QIRATH", "TAJWEED"],
   madrasa: ["لسان", "فقه", "تاريخ", "دروس"],
-  school: ["ENG", "MLM", "HND", "SCI", "MTS"],
+  school: ["ENG", "MLM", "HND", "SCI", "SOC", "MTS"],
 };
 
 /** Subjects with their printed header, in the paper card's order. */

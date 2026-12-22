@@ -9,7 +9,7 @@ import type { Style } from "@react-pdf/types";
 import type { CardTrackData, ProgressCardData } from "@/lib/exams/progress-card";
 import { arabicOutline, isPureArabic, type ShapingFont } from "@/lib/exams/arabic-glyphs";
 import { COLLEGE_NAME_AR_BOX as AR, COLLEGE_NAME_AR_PATH } from "@/lib/exams/college-name-ar";
-import { COLOR, DENSE_ABOVE, LOGO, PAGE, SIZE, TRACK_LAYOUT } from "@/lib/exams/progress-card-layout";
+import { COLOR, DENSE_ABOVE, LOGO, PAGE, SIZE, TRACK_LAYOUT, subjectHeadSize } from "@/lib/exams/progress-card-layout";
 import { SECTION_TITLE, metaLeft, metaRight, subjectColumns } from "@/lib/exams/progress-card-view";
 
 const fontDir = path.join(process.cwd(), "lib", "fonts");
@@ -125,7 +125,7 @@ function Track({ t }: { t: CardTrackData }) {
                 {isPureArabic(s.label) ? (
                   <ArabicText text={s.label} size={headSize} color="#ffffff" />
                 ) : (
-                  <T style={{ ...HEADING, color: "#ffffff", fontSize: headSize }}>{s.label}</T>
+                  <T style={{ ...HEADING, color: "#ffffff", fontSize: subjectHeadSize(t.track, s.label, subjects.length) }}>{s.label}</T>
                 )}
               </View>
             ))}

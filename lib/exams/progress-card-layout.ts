@@ -40,6 +40,22 @@ export const TRACK_LAYOUT: Record<CardTrackData["track"], TrackLayout> = {
 /** More subjects than this (e.g. 10 school subjects) → smaller type so headers never overlap. */
 export const DENSE_ABOVE = 6;
 
+// Montserrat SemiBold advance widths of A-Z, in em.
+const CAP_WIDTH = [
+  0.749, 0.761, 0.718, 0.826, 0.67, 0.637, 0.772, 0.81, 0.319, 0.527, 0.729, 0.599, 0.955,
+  0.81, 0.842, 0.726, 0.842, 0.731, 0.629, 0.602, 0.789, 0.729, 1.144, 0.693, 0.661, 0.663,
+];
+
+/** Type size (pt) of a subject header: the normal size, or smaller when the name is wider than its column. */
+export function subjectHeadSize(track: CardTrackData["track"], label: string, subjectCount: number): number {
+  const normal = subjectCount > DENSE_ABOVE ? SIZE.headDense : SIZE.head;
+  if (!/[A-Za-z]/.test(label)) return normal; // the Arabic names are short
+  const { subjectLabel, total } = TRACK_LAYOUT[track];
+  const column = ((PAGE.width - 2 * PAGE.padX) * (100 - subjectLabel - total)) / 100 / subjectCount;
+  const em = [...label.toUpperCase()].reduce((w, c) => w + (CAP_WIDTH[c.charCodeAt(0) - 65] ?? 0.65), 0);
+  return Math.min(normal, Math.floor(((column - 4) / em) * 10) / 10); // 4pt keeps neighbours apart
+}
+
 /** Logo shapes in a 100 x 86 box: two leaves with the darker overlap between them. */
 export const LOGO = {
   viewBox: "0 0 100 86",

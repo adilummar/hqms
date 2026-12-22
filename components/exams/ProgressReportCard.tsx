@@ -2,7 +2,7 @@ import localFont from "next/font/local";
 import type { CardTrackData, ProgressCardData } from "@/lib/exams/progress-card";
 import { isPureArabic } from "@/lib/exams/arabic-glyphs";
 import { COLLEGE_NAME_AR, COLLEGE_NAME_AR_BOX as AR, COLLEGE_NAME_AR_PATH } from "@/lib/exams/college-name-ar";
-import { COLOR, DENSE_ABOVE, LOGO, PAGE, SIZE, TRACK_LAYOUT } from "@/lib/exams/progress-card-layout";
+import { COLOR, DENSE_ABOVE, LOGO, PAGE, SIZE, TRACK_LAYOUT, subjectHeadSize } from "@/lib/exams/progress-card-layout";
 import { SECTION_TITLE, metaLeft as metaLeftRows, metaRight as metaRightRows, subjectColumns } from "@/lib/exams/progress-card-view";
 
 // Printed progress report, laid out like the college's paper card:
@@ -88,7 +88,7 @@ function TrackSection({ t }: { t: CardTrackData }) {
             <tr style={{ background: COLOR.green, border: RULE }}>
               <th style={headCell} />
               {subjects.map((s, i) => (
-                <th key={i} style={{ ...headCell, fontSize: pt(headSize), ...(isPureArabic(s.label) ? ARABIC : {}) }}>{s.label}</th>
+                <th key={i} style={{ ...headCell, fontSize: pt(subjectHeadSize(t.track, s.label, subjects.length)), ...(isPureArabic(s.label) ? ARABIC : {}) }}>{s.label}</th>
               ))}
               <th style={{ ...headCell, fontSize: pt(dense ? 12 : headSize) }}>TOTAL</th>
             </tr>

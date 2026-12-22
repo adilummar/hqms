@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { CardTrackData } from "./progress-card";
 import { classForShortcut, classOptionLabel, columnLabel, standardLabel, subjectColumns } from "./progress-card-view";
+import { subjectHeadSize } from "./progress-card-layout";
 import { arabicOutline, isPureArabic, type ShapingFont } from "./arabic-glyphs";
 
 test("Madrasa Thareekh prints in Arabic however it is spelled", () => {
@@ -42,6 +43,26 @@ test("subjects print in the paper card's order and keep their own marks; others 
     subjectColumns(track("school", "HS4", ["MLM", "English", "Physics", "Hindi", "Biology"])).map((s) => s.label),
     ["ENG", "MLM", "HND", "PHY", "BIO"]
   );
+});
+
+test("EVS Science and EVS Social get different headers, before Maths", () => {
+  assert.deepEqual(
+    subjectColumns(track("school", "HS1", ["ENG", "MLM", "HND", "MTS", "EVS SOCIAL", "EVS SCIENCE"])).map((s) => [s.label, s.scored]),
+    [["ENG", 0], ["MLM", 1], ["HND", 2], ["SCI", 5], ["SOC", 4], ["MTS", 3]]
+  );
+  assert.equal(columnLabel("school", "EVS"), "SCI");
+});
+
+test("a subject name too wide for its column gets smaller type; the rest keep the normal size", () => {
+  // Five Madrasa subjects: 53.7pt per column; THAJWEED is 6.0em wide, AQEEDA 4.5em.
+  for (const [name, em] of [["THAJWEED", 6.0], ["AQEEDA", 4.49]] as const) {
+    const size = subjectHeadSize("madrasa", name, 5);
+    assert.ok(size * em < 51 && size >= 8, `${name} ${size}`);
+  }
+  assert.equal(subjectHeadSize("madrasa", "فقه", 5), 14);
+  assert.equal(subjectHeadSize("hifz", "TAJWEED", 3), 14);
+  for (const s of ["ENG", "MLM", "HND", "SCI", "SOC", "MTS"]) assert.equal(subjectHeadSize("school", s, 6), 14);
+  for (const s of ["MLM", "HND", "CHE"]) assert.equal(subjectHeadSize("school", s, 10), 10);
 });
 
 test("only numeric Madrasa standards become Roman numerals", () => {
