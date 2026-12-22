@@ -5,6 +5,7 @@ import { examSessions, juzTracker } from "@/lib/db/schema";
 import { and, eq } from "drizzle-orm";
 import { requireAdmin } from "@/lib/auth/helpers";
 import { buildProgressCardData } from "@/lib/exams/progress-card";
+import { loadCardTeachers } from "@/lib/exams/card-teachers";
 import { getHifzResults } from "@/lib/exams/hifz-results";
 
 export interface ProgressCardDefaults {
@@ -17,6 +18,9 @@ export interface ProgressCardDefaults {
   hifzSessionId: string | null;
   /** Hifz results are published → Juz values are locked and only usable for this print */
   hifzPublished: boolean;
+  hifzClassId: string | null;
+  madrasaClassId: string | null;
+  schoolClassId: string | null;
   madrasaClass: string;
   schoolClass: string;
   /** Stored, exam-specific values ("" = not recorded) */
@@ -25,9 +29,12 @@ export interface ProgressCardDefaults {
   hifzRemarks: string;
   /** Hint only: Juz completed in daily Hifz progress. Never used as the exam value. */
   progressHint: number | null;
+  /** Names entered for this exam, else the class's assigned tutor ("" = neither) */
   mentor: string;
   madrasaTeacher: string;
   schoolTeacher: string;
+  /** Classes whose name was entered for this exam (not just the assigned tutor) */
+  enteredClassIds: string[];
 }
 
 /**
@@ -58,6 +65,10 @@ export async function getProgressCardDefaults(examinationId: string, studentId: 
     hasSchool: !!by("school"),
     hifzSessionId: hifzSession?.id ?? null,
     hifzPublished: hifzSession?.resultStatus === "published",
+    hifzClassId: res.data.header.classId,
+    madrasaClassId: by("madrasa")?.classId ?? null,
+    schoolClassId: by("school")?.classId ?? null,
+    enteredClassIds: [...(await loadCardTeachers(examinationId)).keys()],
     madrasaClass: by("madrasa")?.className ?? "",
     schoolClass: by("school")?.className ?? "",
     toBeObtained: stored?.juzToObtain != null ? String(stored.juzToObtain) : "",

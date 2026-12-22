@@ -25,7 +25,7 @@ test("Juz display adds the unit to numbers only", () => {
 
 test("bulk actions are admin-only and class-scoped; parent code never reaches them", () => {
   const actions = readFileSync("lib/actions/progress-cards-bulk.ts", "utf8");
-  for (const fn of ["getBulkProgressCardRoster", "renderClassProgressCards", "renderSingleProgressCard", "saveBulkJuzToBeObtained"]) {
+  for (const fn of ["getBulkProgressCardRoster", "renderClassProgressCards", "renderSingleProgressCard", "saveBulkJuzToBeObtained", "saveCardTeachers"]) {
     const body = actions.slice(actions.indexOf(`export async function ${fn}`));
     assert.match(body.slice(0, 200), /await requireAdmin\(\)/, fn);
   }
@@ -92,6 +92,24 @@ test("system Juz values, bulk == individual, Juz 29/30 denominators", { skip: !i
   await db.insert(S.examHifzResults).values({ examSessionId: hifzSess.id, studentId: d.id, juzToObtain: "3", juzMemorized: "2.5" });
 
   try {
+    // Entered class teachers: used on every card of the class, win over the tutor, blank = tutor again
+    const { saveCardTeacher } = await import("./card-teachers");
+    const names = async () => {
+      const r = await buildProgressCardData(exam.id, a.id);
+      assert.ok(r.success);
+      return [r.data.header.mentor, r.data.tracks.find((t) => t.track === "school")!.teacher];
+    };
+    assert.deepEqual(await names(), [`${tag}-t`, `${tag}-t`]);
+    await saveCardTeacher(exam.id, schoolCls.id, "  Abdul Rasheed ");
+    await saveCardTeacher(exam.id, schoolCls.id, "Abdul Rasheed Hudawi");
+    await saveCardTeacher(exam.id, hifzCls.id, "Hafiz Anwar");
+    assert.deepEqual(await names(), ["Hafiz Anwar", "Abdul Rasheed Hudawi"]);
+    const typedTeacher = await buildProgressCardData(exam.id, a.id, { schoolTeacher: "Typed" });
+    assert.ok(typedTeacher.success && typedTeacher.data.tracks.find((t) => t.track === "school")!.teacher === "Typed");
+    await saveCardTeacher(exam.id, schoolCls.id, "");
+    await saveCardTeacher(exam.id, hifzCls.id, "");
+    assert.deepEqual(await names(), [`${tag}-t`, `${tag}-t`]);
+
     const ids = [a.id, b.id, c.id, d.id];
     const batch = await buildProgressCardsBatch(exam.id, ids);
 

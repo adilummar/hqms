@@ -9,8 +9,10 @@ import {
   getBulkProgressCardRoster,
   renderClassProgressCards,
   saveBulkJuzToBeObtained,
+  saveCardTeachers,
   type BulkRosterHifz,
   type BulkRosterRow,
+  type CardTeacherRow,
   type RenderedCard,
 } from "@/lib/actions/progress-cards-bulk";
 import { uniqueName } from "@/lib/exams/progress-card-view";
@@ -64,6 +66,10 @@ export function BulkProgressCards({ years, exams, classOptions }: Props) {
   const [hifzInfo, setHifzInfo] = useState<BulkRosterHifz | null>(null);
   /** Hifz: "Juz to be obtained" typed per student */
   const [juz, setJuz] = useState<Record<string, string>>({});
+  /** Classes on these students' cards, and the teacher name typed for each */
+  const [teachers, setTeachers] = useState<CardTeacherRow[]>([]);
+  const [teacherNames, setTeacherNames] = useState<Record<string, string>>({});
+  const [savingTeachers, setSavingTeachers] = useState(false);
   const [downloading, setDownloading] = useState<string | null>(null);
   const [loadingRoster, setLoadingRoster] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -94,7 +100,7 @@ export function BulkProgressCards({ years, exams, classOptions }: Props) {
     if (from === "year") { setExamId(""); }
     if (from === "year" || from === "exam") { setTrack(""); }
     if (from !== "class") { setClassId(""); }
-    setRoster(null); setHifzInfo(null); setJuz({}); setSelected(new Set()); setResults([]); setError(null); setQuery("");
+    setRoster(null); setHifzInfo(null); setJuz({}); setTeachers([]); setTeacherNames({}); setSelected(new Set()); setResults([]); setError(null); setQuery("");
   };
 
   function pickClass(id: string) {
@@ -114,9 +120,32 @@ export function BulkProgressCards({ years, exams, classOptions }: Props) {
     if (!r.success) { setError(r.error); setRoster(null); return; }
     setRoster(r.rows);
     setHifzInfo(r.hifz);
+    setTeachers(r.teachers);
+    setTeacherNames(Object.fromEntries(r.teachers.map((t) => [t.classId, t.name])));
     // Pre-fill: value stored for this exam, else the student's annual Hifz target
     setJuz(Object.fromEntries(r.rows.map((x) => [x.id, x.toBeObtained || x.suggestedToBeObtained || ""])));
     setSelected(new Set(r.rows.map((x) => x.id)));
+  }
+
+  const changedTeachers = teachers.filter((t) => (teacherNames[t.classId] ?? "").trim() !== t.name);
+
+  /** Saves changed class teacher names to the exam. False = not saved (cards would show the old names). */
+  async function saveTeachers(): Promise<boolean> {
+    if (changedTeachers.length === 0) return true;
+    setSavingTeachers(true);
+    try {
+      const names = new Map(changedTeachers.map((t) => [t.classId, (teacherNames[t.classId] ?? "").trim()]));
+      const res = await saveCardTeachers({ examinationId: examId, teachers: [...names].map(([id, name]) => ({ classId: id, name })) });
+      if (!res.success) { toast.error(`Class teachers not saved: ${res.error}`); return false; }
+      setTeachers((prev) => prev.map((t) => (names.has(t.classId) ? { ...t, name: names.get(t.classId)! } : t)));
+      setResults([]); // cards already generated carry the old names
+      return true;
+    } catch {
+      toast.error("Class teachers not saved: request failed");
+      return false;
+    } finally {
+      setSavingTeachers(false);
+    }
   }
 
   /** Hifz: checks every student has a valid value, saves changed values to the exam when allowed. */
@@ -155,10 +184,12 @@ export function BulkProgressCards({ years, exams, classOptions }: Props) {
     if (ids.length === 0) return;
     setRunning(true);
     setError(null);
+    const teachersChanged = changedTeachers.length > 0;
+    if (!(await saveTeachers())) { setRunning(false); return; }
     const obtain = await prepareJuz(ids);
     if (!obtain) { setRunning(false); return; }
     setProgress({ done: 0, total: ids.length });
-    const kept = only ? results.filter((r) => r.ok && !only.includes(r.studentId)) : [];
+    const kept = only && !teachersChanged ? results.filter((r) => r.ok && !only.includes(r.studentId)) : [];
     const collected: RenderedCard[] = [...kept];
     for (let i = 0; i < ids.length; i += BATCH) {
       const chunk = ids.slice(i, i + BATCH);
@@ -211,6 +242,7 @@ export function BulkProgressCards({ years, exams, classOptions }: Props) {
   async function generateAndDownloadOne(studentId: string) {
     setDownloading(studentId);
     try {
+      if (!(await saveTeachers())) return;
       const obtain = await prepareJuz([studentId]);
       if (!obtain) return;
       const res = await renderClassProgressCards({
@@ -318,6 +350,44 @@ export function BulkProgressCards({ years, exams, classOptions }: Props) {
               {running ? `Generating ${progress.done}/${progress.total}…` : `Generate ${selected.size} Progress Card${selected.size === 1 ? "" : "s"}`}
             </Button>
           </div>
+
+          {teachers.length > 0 && (
+            <div className="rounded-lg border bg-card p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-semibold">Class teachers</h3>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Printed on every card of the class in this exam. Saved when you click Save or generate cards.
+                  </p>
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={running || savingTeachers || changedTeachers.length === 0}
+                  onClick={async () => { if (await saveTeachers()) toast.success("Class teachers saved"); }}
+                >
+                  {savingTeachers && <Loader2 className="w-4 h-4 mr-2 animate-spin" />} Save teachers
+                </Button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {teachers.map((t) => (
+                  <div key={t.classId}>
+                    <label htmlFor={`teacher-${t.classId}`} className="block text-xs text-muted-foreground mb-1">
+                      {t.track === "hifz" ? `Mentor (${t.className})` : `${TRACK_LABEL[t.track]} class teacher (${t.className})`}
+                    </label>
+                    <Input
+                      id={`teacher-${t.classId}`}
+                      maxLength={100}
+                      placeholder="Enter name"
+                      value={teacherNames[t.classId] ?? ""}
+                      disabled={running || savingTeachers}
+                      onChange={(e) => setTeacherNames((p) => ({ ...p, [t.classId]: e.target.value }))}
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {isHifz && (
             <div className="rounded-md border bg-muted/30 px-4 py-3 text-xs text-muted-foreground space-y-1">

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Loader2, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { getProgressCardDefaults, type ProgressCardDefaults } from "@/lib/actions/progress-cards";
+import { saveCardTeachers } from "@/lib/actions/progress-cards-bulk";
 import { saveHifzExamResults } from "@/lib/actions/exams";
 import {
   Dialog,
@@ -35,14 +36,11 @@ interface Props {
 const input =
   "w-full h-10 px-3 rounded-md border border-input bg-background text-sm outline-none focus:ring-1 focus:ring-primary/30";
 
-// Teacher names are the same for a whole class, so remember them per class on this device
-// instead of retyping them for every student.
+// Teacher names are saved per exam and class on the server. Names typed before that existed were
+// remembered on this device only; they are still offered when nothing is saved yet.
 const memKey = (kind: string, className: string) => `hqms.progressCard.${kind}.${className}`;
 function remember(kind: string, className: string): string {
   try { return localStorage.getItem(memKey(kind, className)) ?? ""; } catch { return ""; }
-}
-function store(kind: string, className: string, value: string) {
-  try { if (value.trim()) localStorage.setItem(memKey(kind, className), value.trim()); } catch { /* storage unavailable */ }
 }
 
 export function ProgressCardControls({ examinationId, students, studentId, current }: Props) {
@@ -61,6 +59,8 @@ export function ProgressCardControls({ examinationId, students, studentId, curre
     setLoading(false);
     if (!res.success) { toast.error(res.error ?? "Could not load student details"); return; }
     const d = res.defaults;
+    const offer = (kind: string, classId: string | null, className: string, name: string) =>
+      classId && d.enteredClassIds.includes(classId) ? name : remember(kind, className) || name;
     const sameStudent = forStudent === studentId;
     setDefaults(d);
     setForm({
@@ -68,8 +68,8 @@ export function ProgressCardControls({ examinationId, students, studentId, curre
       memorizedJuz: (sameStudent && current.memorizedJuz) || d.memorizedJuz,
       hifzRemarks: d.hifzRemarks,
       mentor: (sameStudent && current.mentor) || d.mentor,
-      madrasaTeacher: (sameStudent && current.madrasaTeacher) || remember("madrasa", d.madrasaClass) || d.madrasaTeacher,
-      schoolTeacher: (sameStudent && current.schoolTeacher) || remember("school", d.schoolClass) || d.schoolTeacher,
+      madrasaTeacher: (sameStudent && current.madrasaTeacher) || offer("madrasa", d.madrasaClassId, d.madrasaClass, d.madrasaTeacher),
+      schoolTeacher: (sameStudent && current.schoolTeacher) || offer("school", d.schoolClassId, d.schoolClass, d.schoolTeacher),
     });
     setOpen(true);
   }
@@ -104,8 +104,18 @@ export function ProgressCardControls({ examinationId, students, studentId, curre
       else { toast.error(res.error ?? "Could not save Juz values"); return; }
     }
 
-    store("madrasa", defaults.madrasaClass, form.madrasaTeacher);
-    store("school", defaults.schoolClass, form.schoolTeacher);
+    // Teacher names belong to the class: save them for every card of this exam.
+    const teachers = [
+      { classId: defaults.hifzClassId, name: form.mentor.trim(), was: defaults.mentor },
+      { classId: defaults.madrasaClassId, name: form.madrasaTeacher.trim(), was: defaults.madrasaTeacher },
+      { classId: defaults.schoolClassId, name: form.schoolTeacher.trim(), was: defaults.schoolTeacher },
+    ].flatMap((t) => (t.classId && t.name !== t.was ? [{ classId: t.classId, name: t.name }] : []));
+    if (teachers.length > 0) {
+      setSaving(true);
+      const res = await saveCardTeachers({ examinationId, teachers });
+      setSaving(false);
+      if (!res.success) { toast.error(`Class teachers not saved: ${res.error}`); return; }
+    }
 
     const p = new URLSearchParams({ studentId: selected });
     // Values that could not be saved to the exam (published/locked or migration pending) travel in the URL for this print only.
@@ -114,11 +124,12 @@ export function ProgressCardControls({ examinationId, students, studentId, curre
       if (form.toBeObtained.trim()) p.set("obtained", form.toBeObtained.trim());
       if (form.memorizedJuz.trim()) p.set("memorized", form.memorizedJuz.trim());
     }
-    if (defaults.hasHifzClass && form.mentor.trim()) p.set("mentor", form.mentor.trim());
-    if (defaults.hasMadrasa) p.set("madrasaTeacher", form.madrasaTeacher.trim());
-    if (defaults.hasSchool) p.set("schoolTeacher", form.schoolTeacher.trim());
     setOpen(false);
-    router.push(`/admin/exams/${examinationId}/progress-cards?${p.toString()}`);
+    // Saved values are read by the page itself, so the same address only needs a refresh. Never both:
+    // a refresh right after a push leaves the navigation hanging.
+    const query = `?${p.toString()}`;
+    if (window.location.search === query) router.refresh();
+    else router.push(`/admin/exams/${examinationId}/progress-cards${query}`);
   }
 
   const set = (k: keyof CardDetails) => (e: React.ChangeEvent<HTMLInputElement>) =>
@@ -218,6 +229,9 @@ export function ProgressCardControls({ examinationId, students, studentId, curre
                     <label className="block text-sm font-medium mb-1">School class teacher ({defaults.schoolClass}) <span className="text-red-500">*</span></label>
                     <input className={input} value={form.schoolTeacher} onChange={set("schoolTeacher")} placeholder="e.g. Abdul Rasheed Hudawi" />
                   </div>
+                )}
+                {(defaults.hasHifzClass || defaults.hasMadrasa || defaults.hasSchool) && (
+                  <p className="text-[11px] text-muted-foreground">Teacher names are saved for the whole class in this exam.</p>
                 )}
                 {!defaults.hasHifz && !defaults.hifzSessionId && !defaults.hasMadrasa && !defaults.hasSchool && (
                   <p className="text-sm text-muted-foreground">

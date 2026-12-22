@@ -7,7 +7,7 @@
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { classes, enrollments, examinations, examMarks, examSubjects, examSessions, examHifzResults, students, studentAnnualHifzTargets } from "@/lib/db/schema";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { requireAdmin } from "@/lib/auth/helpers";
 import {
   buildProgressCardsBatch,
@@ -18,6 +18,7 @@ import {
 import { renderProgressCardPdf } from "@/lib/exams/progress-card-pdf";
 import { cardFileStem } from "@/lib/exams/progress-card-view";
 import { getHifzResults, saveHifzResults, validateJuz, HIFZ_MIGRATION_MSG } from "@/lib/exams/hifz-results";
+import { loadCardTeachers, saveCardTeacher } from "@/lib/exams/card-teachers";
 import { logActivity } from "@/lib/actions/activity";
 
 const MAX_BATCH = 8;
@@ -39,6 +40,15 @@ export interface BulkRosterHifz {
   /** Juz values can be saved to the exam (false when results are published or the table is missing) */
   canSave: boolean;
   reason: string | null;
+}
+
+/** A class printed on the roster's cards, with the teacher name that will be printed for it. */
+export interface CardTeacherRow {
+  classId: string;
+  className: string;
+  track: "school" | "madrasa" | "hifz";
+  /** Entered for this exam, else the assigned tutor ("" = neither) */
+  name: string;
 }
 
 /** "" or a Juz amount 0–30 in whole/half steps */
@@ -82,6 +92,55 @@ async function activeClassStudentIds(classId: string): Promise<string[]> {
   return [...new Set(rows.map((r) => r.id))];
 }
 
+/** The Hifz, Madrasa and School classes that appear on these students' cards. */
+async function cardTeacherRows(examinationId: string, studentIds: string[]): Promise<CardTeacherRow[]> {
+  if (studentIds.length === 0) return [];
+  const [marked, hifz, entered] = await Promise.all([
+    db
+      .selectDistinct({ id: examSubjects.classId })
+      .from(examMarks)
+      .innerJoin(examSubjects, eq(examSubjects.id, examMarks.examSubjectId))
+      .innerJoin(examSessions, eq(examSessions.id, examSubjects.examSessionId))
+      .where(and(eq(examSessions.examinationId, examinationId), inArray(examMarks.studentId, studentIds))),
+    db
+      .selectDistinct({ id: classes.id })
+      .from(enrollments)
+      .innerJoin(classes, eq(classes.id, enrollments.classId))
+      .where(and(inArray(enrollments.studentId, studentIds), eq(enrollments.status, "active"), eq(classes.track, "hifz"))),
+    loadCardTeachers(examinationId),
+  ]);
+  const ids = [...new Set([...marked, ...hifz].map((r) => r.id))];
+  if (ids.length === 0) return [];
+  const rows = await db.query.classes.findMany({ where: inArray(classes.id, ids), with: { tutor: true }, orderBy: [asc(classes.name)] });
+  const order = { hifz: 0, madrasa: 1, school: 2 };
+  return rows
+    .map((c) => ({ classId: c.id, className: c.name, track: c.track, name: entered.get(c.id) ?? c.tutor?.username?.trim() ?? "" }))
+    .sort((a, b) => order[a.track] - order[b.track] || a.className.localeCompare(b.className, undefined, { numeric: true }));
+}
+
+const saveTeachersSchema = z.object({
+  examinationId: z.string().uuid(),
+  teachers: z.array(z.object({ classId: z.string().uuid(), name: z.string().trim().max(100, "Teacher name is too long (max 100 letters)") })).min(1).max(50),
+});
+
+/** Saves class teacher / mentor names for this exam's progress cards. An empty name goes back to the assigned tutor. */
+export async function saveCardTeachers(input: unknown) {
+  const session = await requireAdmin();
+  const p = saveTeachersSchema.safeParse(input);
+  if (!p.success) return { success: false as const, error: p.error.issues[0]?.message ?? "Invalid request" };
+  const { examinationId, teachers } = p.data;
+  const ids = [...new Set(teachers.map((t) => t.classId))];
+  const [exam, found] = await Promise.all([
+    db.query.examinations.findFirst({ where: eq(examinations.id, examinationId), columns: { id: true } }),
+    db.select({ id: classes.id }).from(classes).where(inArray(classes.id, ids)),
+  ]);
+  if (!exam) return { success: false as const, error: "Examination not found" };
+  if (found.length !== ids.length) return { success: false as const, error: "Class not found" };
+  for (const t of teachers) await saveCardTeacher(examinationId, t.classId, t.name);
+  await logActivity(session.user.id, "exam.card_teachers_saved", "examination", examinationId, { classIds: ids });
+  return { success: true as const };
+}
+
 const rosterSchema = z.object({ examinationId: z.string().uuid(), classId: z.string().uuid() });
 
 export async function getBulkProgressCardRoster(input: unknown) {
@@ -103,7 +162,7 @@ export async function getBulkProgressCardRoster(input: unknown) {
         ? { canSave: false, reason: "Hifz results are published, so the Juz values are used on these cards only and are not saved." }
         : { canSave: true, reason: null };
   }
-  if (ids.length === 0) return { success: true as const, rows: [] as BulkRosterRow[], className: v.cls.name, track: v.cls.track, hifz };
+  if (ids.length === 0) return { success: true as const, rows: [] as BulkRosterRow[], className: v.cls.name, track: v.cls.track, hifz, teachers: [] as CardTeacherRow[] };
 
   const [studentRows, subjects] = await Promise.all([
     db.select().from(students).where(inArray(students.id, ids)),
@@ -147,7 +206,8 @@ export async function getBulkProgressCardRoster(input: unknown) {
       ...(isHifz ? { toBeObtained: storedObtain.get(s.id) ?? "", suggestedToBeObtained: suggested.get(s.id) ?? "" } : {}),
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
-  return { success: true as const, rows, className: v.cls.name, track: v.cls.track, hifz };
+  const teachers = await cardTeacherRows(examinationId, ids);
+  return { success: true as const, rows, className: v.cls.name, track: v.cls.track, hifz, teachers };
 }
 
 async function renderCards(

@@ -19,6 +19,7 @@ import {
   studentAnnualHifzTargets, hifzDailyEntries, juzTracker,
 } from "@/lib/db/schema";
 import { getHifzResults, type HifzResultRow } from "@/lib/exams/hifz-results";
+import { loadCardTeachers } from "@/lib/exams/card-teachers";
 import { aggregateStudyToJuz } from "@/lib/utils/juz-calculator";
 import { computeHifzLevelRanks, type HifzLevelRank } from "@/lib/exams/hifz-level-ranks";
 import type { HifzLevel } from "@/lib/hifz/level-rules";
@@ -35,6 +36,7 @@ export interface CardSubject {
 
 export interface CardTrackData {
   track: CardTrack;
+  classId: string;
   className: string;
   /** Class teacher (madrasa/school) or mentor (hifz) */
   teacher: string;
@@ -70,7 +72,7 @@ export interface ProgressCardData {
   studentName: string;
   admissionNumber: string;
   /** Student's Hifz class and its tutor (the "Class" / "Mentor" lines). "—" when none exists. */
-  header: { className: string; mentor: string; hasHifzClass: boolean };
+  header: { classId: string | null; className: string; mentor: string; hasHifzClass: boolean };
   tracks: CardTrackData[];
 }
 
@@ -298,6 +300,9 @@ export async function buildProgressCardsBatch(
   // Hifz ranks are by level (Sub-Junior / Junior / Senior), across all Hifz classes.
   const hifzRanks: Map<string, HifzLevelRank> = hifzSession ? await computeHifzLevelRanks(hifzSession.id) : new Map();
 
+  // Names the admin entered for this exam's classes; they win over the assigned tutor.
+  const enteredTeachers = await loadCardTeachers(examinationId);
+
   const classCache = new Map<string, Awaited<ReturnType<typeof db.query.classes.findFirst>>>();
   const order: CardTrack[] = ["hifz", "madrasa", "school"];
 
@@ -310,7 +315,8 @@ export async function buildProgressCardsBatch(
 
     // Header: the student's Hifz class + its tutor (independent of whether hifz has exam subjects).
     const hifzEnrollment = studentEnrollments.find((e) => e.class.track === "hifz");
-    const mentorName = overrides.mentor?.trim() || hifzEnrollment?.class.tutor?.username?.trim() || "";
+    const mentorName =
+      overrides.mentor?.trim() || (hifzEnrollment && enteredTeachers.get(hifzEnrollment.classId)) || hifzEnrollment?.class.tutor?.username?.trim() || "";
 
     const tracks: CardTrackData[] = [];
 
@@ -374,6 +380,7 @@ export async function buildProgressCardsBatch(
 
       const teacher =
         (track === "hifz" ? mentorName : track === "madrasa" ? overrides.madrasaTeacher : overrides.schoolTeacher)?.trim() ||
+        enteredTeachers.get(classRow.id) ||
         classRow.tutor?.username?.trim() ||
         "—";
 
@@ -406,6 +413,7 @@ export async function buildProgressCardsBatch(
 
       tracks.push({
         track,
+        classId: classRow.id,
         className: classRow.name,
         teacher,
         rank,
@@ -425,6 +433,7 @@ export async function buildProgressCardsBatch(
         studentName: `${student.firstName} ${student.lastName ?? ""}`.trim(),
         admissionNumber: student.admissionNumber ?? student.studentCode,
         header: {
+          classId: hifzEnrollment?.classId ?? null,
           className: hifzEnrollment?.class.name ?? tracks[0]?.className ?? "—",
           mentor: mentorName || "—",
           hasHifzClass: !!hifzEnrollment,
