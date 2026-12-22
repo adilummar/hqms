@@ -1,0 +1,61 @@
+/* Timeline after the cut: scissors reach the ribbon (0.7s), snip, halves fall, stage lifts away (2.2s). */
+.stage { transition: none; }
+.cutting.stage { animation: lift 0.8s cubic-bezier(0.7, 0, 0.3, 1) 2.2s forwards; }
+@keyframes lift { to { transform: translateY(-100%); } }
+
+.half {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: calc(50% + 1px);
+  background:
+    repeating-linear-gradient(90deg, rgb(255 255 255 / 0.05) 0 2px, transparent 2px 7px),
+    linear-gradient(180deg, #a8741f 0%, #e9c27e 16%, #f8e3b4 34%, #dcaa58 62%, #b67f2c 88%, #8f6119 100%);
+  box-shadow: 0 24px 18px -16px rgb(0 0 0 / 0.45);
+}
+.left { left: 0; transform-origin: 0 50%; }
+.right { right: 0; transform-origin: 100% 50%; }
+.cutting .left {
+  animation: notchLeft 1ms 0.98s forwards, fallLeft 1.15s cubic-bezier(0.5, 0, 0.8, 0.6) 0.98s forwards;
+}
+.cutting .right {
+  animation: notchRight 1ms 0.98s forwards, fallRight 1.15s cubic-bezier(0.5, 0, 0.8, 0.6) 0.98s forwards;
+}
+/* The swallow-tail ends appear only once the scissors have closed. */
+@keyframes notchLeft { from, to { clip-path: polygon(0 -60%, 100% -60%, 100% 0, calc(100% - 26px) 50%, 100% 100%, 100% 200%, 0 200%); } }
+@keyframes notchRight { from, to { clip-path: polygon(0 -60%, 100% -60%, 100% 200%, 0 200%, 0 100%, 26px 50%, 0 0); } }
+@keyframes fallLeft { 45% { transform: rotate(16deg); } to { transform: translateY(60vh) rotate(64deg); } }
+@keyframes fallRight { 45% { transform: rotate(-16deg); } to { transform: translateY(60vh) rotate(-64deg); } }
+
+.scissors { animation: hover 2.6s ease-in-out infinite alternate; }
+@keyframes hover { from { transform: translateY(6px); } to { transform: translateY(-4px); } }
+.cutting .scissors { animation: approach 0.7s cubic-bezier(0.4, 0, 0.2, 1) forwards, leave 0.5s ease-in 1.15s forwards; }
+@keyframes approach { to { transform: translateY(-104px); } }
+@keyframes leave { from { transform: translateY(-104px); } to { transform: translateY(40px); opacity: 0; } }
+
+.bladeA, .bladeB { transform-box: view-box; transform-origin: 60px 116px; }
+.bladeA { transform: rotate(17deg); }
+.bladeB { transform: rotate(-17deg); }
+.cutting .bladeA { animation: closeA 0.2s ease-in 0.8s forwards; }
+.cutting .bladeB { animation: closeB 0.2s ease-in 0.8s forwards; }
+@keyframes closeA { to { transform: rotate(1deg); } }
+@keyframes closeB { to { transform: rotate(-1deg); } }
+
+.words { transition: opacity 0.4s ease; }
+.cutting .words { opacity: 0; }
+
+.fleck {
+  position: absolute;
+  top: -24px;
+  animation: drift linear forwards;
+}
+@keyframes drift {
+  to { transform: translate3d(var(--sway), 106vh, 0) rotate3d(1, 0.6, 0.3, var(--spin)); opacity: 0.85; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cutting.stage { animation: fade 0.3s ease forwards; }
+  .scissors, .cutting .scissors, .cutting .left, .cutting .right, .cutting .bladeA, .cutting .bladeB { animation: none; }
+  .flecks { display: none; }
+}
+@keyframes fade { to { opacity: 0; } }

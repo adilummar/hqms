@@ -10,7 +10,20 @@ const ROLE_REDIRECT: Record<string, string> = {
   student: "/student",
 };
 
+const MAIN_SITE = "https://hqms-five.vercel.app";
+/** Ceremony address: inaugural.<domain>, or a Vercel name such as hqms-inaugural.vercel.app. */
+const INAUGURAL_HOST = /^(inaugural\.|[\w-]+-inaugural\.vercel\.app)/;
+
 export async function proxy(req: NextRequest) {
+  // The ceremony address only shows the inaugural page; every other path opens the main site.
+  if (INAUGURAL_HOST.test(req.headers.get("host") ?? "")) {
+    const { pathname, search } = req.nextUrl;
+    if (pathname === "/" || pathname === "/inaugural") {
+      return NextResponse.rewrite(new URL("/inaugural", req.nextUrl));
+    }
+    return NextResponse.redirect(new URL(pathname + search, MAIN_SITE));
+  }
+
   const session = await auth();
   const { nextUrl } = req;
   const isLoggedIn = !!session?.user;
