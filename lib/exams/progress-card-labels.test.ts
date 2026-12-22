@@ -9,6 +9,12 @@ test("Madrasa Thareekh prints in Arabic however it is spelled", () => {
   for (const n of ["THAREEKH", "Thareekh", "Tareekh", "Tarikh", "تاريخ"]) assert.equal(columnLabel("madrasa", n), "تاريخ");
 });
 
+test("Madrasa Thajweed and Aqeeda print in Arabic; Hifz Tajweed stays in English", () => {
+  for (const n of ["THAJWEED", "Tajweed", "Thajwid", "تجويد"]) assert.equal(columnLabel("madrasa", n), "تجويد");
+  for (const n of ["AQEEDA", "Aqeedah", "Aqida", "عقيدة"]) assert.equal(columnLabel("madrasa", n), "عقيدة");
+  assert.equal(columnLabel("hifz", "THAJWEED"), "TAJWEED");
+});
+
 test("isPureArabic: only text that needs no bidi reordering", () => {
   assert.ok(isPureArabic("فقه"));
   assert.ok(isPureArabic("كلية تحفيظ القرآن"));

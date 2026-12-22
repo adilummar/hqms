@@ -22,6 +22,8 @@ export function columnLabel(track: CardTrackData["track"], name: string) {
     if (/fiqh|فقه/.test(n)) return "فقه";
     if (/th?ar[ie]*kh|تاريخ/.test(n)) return "تاريخ";
     if (/duroos|durus|دروس/.test(n)) return "دروس";
+    if (/th?aj[wv](ee|i)d|تجويد/.test(n)) return "تجويد";
+    if (/a[qk]u?(ee|i)da|عقيدة/.test(n)) return "عقيدة";
   }
   if (track === "school") {
     if (/^eng/.test(n)) return "ENG";
@@ -49,7 +51,7 @@ export function columnLabel(track: CardTrackData["track"], name: string) {
 // Left-to-right subject order on the paper card; anything else follows in the exam's own order.
 const PAPER_ORDER: Record<CardTrackData["track"], string[]> = {
   hifz: ["HIFZ", "QIRATH", "TAJWEED"],
-  madrasa: ["لسان", "فقه", "تاريخ", "دروس"],
+  madrasa: ["لسان", "فقه", "تاريخ", "دروس", "تجويد", "عقيدة"],
   school: ["ENG", "MLM", "HND", "SCI", "SOC", "MTS"],
 };
 
