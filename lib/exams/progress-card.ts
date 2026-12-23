@@ -112,30 +112,12 @@ function periodLabel(start: string | null, end: string | null, fallback: string)
 const dateStr = (d: Date) => d.toISOString().split("T")[0];
 
 /**
- * Does a completed Juz-tracker row count towards "Memorized Juz" for an exam ending on `cutoff`?
- *  - completed on/before the exam date → yes;
- *  - marked done in one go (start date = completion date, as the Memorized Juz Manager and bulk
- *    entry record it) or noted "pre-memorized" → yes, whatever the date: these rows record Juz
- *    memorised earlier, and their date is only the day they were typed in (e.g. the bulk entry
- *    of 23 Nov 2026). Juz completed through daily entries are started earlier and finished later;
- *  - no start date → yes: daily entries always record a start, so this row was typed in by hand
- *    and its completion date is again only the day of typing;
- *  - no completion date → yes (completed, date unknown).
- */
-export function juzCountsForExam(
-  c: { started: string | null; done: string | null; notes: string | null },
-  cutoff: string
-): boolean {
-  if (!c.done || c.done <= cutoff) return true;
-  if (/pre-memorized/i.test(c.notes ?? "")) return true;
-  return c.started === null || c.started === c.done;
-}
-
-/**
  * Hifz Juz values from the existing Hifz systems (never invented):
  *  - Juz to be Obtained = the student's annual Hifz target for the examination's academic year
  *    (student_annual_hifz_targets.target_juz_amount — already reflects manual overrides).
- *  - Juz Memorized = Sabaq pages recorded from the academic-year start up to the exam end date,
+ *  - Juz Memorized = every completed Juz in the Juz tracker, whatever its date, so the card always
+ *    matches the student's profile (a card reprinted later shows the newer total).
+ *    Only when the tracker has none: Sabaq pages recorded from the academic-year start up to the exam end date,
  *    converted with the same Juz-equivalent utility the reports use (Juz 1–28 = 20 pages,
  *    Juz 29/30 = 24). Sabaq Juz and Daura are revision and are not counted.
  * null = cannot be determined reliably (no target row / no Sabaq entries).
@@ -149,7 +131,6 @@ async function loadSystemJuz(
   if (studentIds.length === 0) return out;
 
   const [year] = await db.select().from(academicYears).where(eq(academicYears.id, exam.academicYearId));
-  const cutoff = exam.endDate ?? exam.startDate ?? dateStr(new Date());
   const [targets, entries, completed] = await Promise.all([
     db
       .select()
@@ -171,7 +152,7 @@ async function loadSystemJuz(
       : Promise.resolve([] as { studentId: string; pages: string | null; juz: number | null }[]),
     // Completed Juz from the Juz tracker (includes Juz marked "pre-memorized before joining").
     db
-      .select({ studentId: juzTracker.studentId, juz: juzTracker.juzNumber, started: juzTracker.startDate, done: juzTracker.completionDate, notes: juzTracker.notes })
+      .select({ studentId: juzTracker.studentId, juz: juzTracker.juzNumber })
       .from(juzTracker)
       .where(and(inArray(juzTracker.studentId, studentIds), eq(juzTracker.status, "completed"))),
   ]);
@@ -185,11 +166,10 @@ async function loadSystemJuz(
   }
   for (const [id, list] of byStudent) out.get(id)!.memorized = formatJuzAmount(aggregateStudyToJuz(list));
 
-  // Total Juz memorized = completed Juz in the Juz tracker that count for this exam. This is the
+  // Total Juz memorized = completed Juz in the Juz tracker. This is the
   // student's real total, so it takes priority over the this-year Sabaq estimate above (fallback).
   const completedByStudent = new Map<string, Set<number>>();
   for (const c of completed) {
-    if (!juzCountsForExam(c, cutoff)) continue;
     const set = completedByStudent.get(c.studentId) ?? new Set<number>();
     set.add(c.juz);
     completedByStudent.set(c.studentId, set);

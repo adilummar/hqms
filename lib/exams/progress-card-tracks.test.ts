@@ -174,15 +174,17 @@ test("progress card: all tracks, Hifz Juz values, isolation", { skip: !isLocal &
       // same student, other examination: nothing leaks across exams
       const e1 = (await trackKeys(1, "all")).tracks.find((x) => x.track === "hifz")!;
       assert.equal(e1.toBeObtained, null);
-      // Nothing stored for the exam → completed Juz in the Juz tracker are counted;
+      // Nothing stored for the exam → every completed Juz in the Juz tracker is counted,
+      // also one finished after the exam;
       // a value stored for the exam always wins over the tracker.
       await db.insert(S.juzTracker).values([
         { studentId: stu.onlyHifz.id, juzNumber: 5, status: "completed" },
+        { studentId: stu.onlyHifz.id, juzNumber: 6, status: "completed", startDate: "2098-01-01", completionDate: "2099-01-01" },
         { studentId: stu.all.id, juzNumber: 5, status: "completed" },
       ]);
       const memorized = async (who: "onlyHifz" | "all") =>
         (await trackKeys(2, who)).tracks.find((x) => x.track === "hifz")!.memorizedJuz;
-      assert.equal(await memorized("onlyHifz"), "1");
+      assert.equal(await memorized("onlyHifz"), "2");
       assert.equal(await memorized("all"), "19.5");
       await db.delete(S.juzTracker).where(inArray(S.juzTracker.studentId, [stu.onlyHifz.id, stu.all.id]));
     });
