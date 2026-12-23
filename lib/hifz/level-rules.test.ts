@@ -67,5 +67,6 @@ test("juzCountsForExam: one-go / pre-memorized rows count even when typed in aft
   assert.equal(juzCountsForExam({ started: "2026-11-23", done: "2026-11-23", notes: null }, cut), true);  // bulk-entered
   assert.equal(juzCountsForExam({ started: "2026-12-01", done: "2026-12-01", notes: "Pre-memorized before joining" }, cut), true);
   assert.equal(juzCountsForExam({ started: "2026-10-20", done: "2026-11-15", notes: null }, cut), false); // finished after exam
+  assert.equal(juzCountsForExam({ started: null, done: "2026-11-23", notes: null }, cut), true); // typed in without a start date
   assert.equal(juzCountsForExam({ started: null, done: null, notes: null }, cut), true);
 });

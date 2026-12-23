@@ -118,6 +118,8 @@ const dateStr = (d: Date) => d.toISOString().split("T")[0];
  *    entry record it) or noted "pre-memorized" → yes, whatever the date: these rows record Juz
  *    memorised earlier, and their date is only the day they were typed in (e.g. the bulk entry
  *    of 23 Nov 2026). Juz completed through daily entries are started earlier and finished later;
+ *  - no start date → yes: daily entries always record a start, so this row was typed in by hand
+ *    and its completion date is again only the day of typing;
  *  - no completion date → yes (completed, date unknown).
  */
 export function juzCountsForExam(
@@ -126,7 +128,7 @@ export function juzCountsForExam(
 ): boolean {
   if (!c.done || c.done <= cutoff) return true;
   if (/pre-memorized/i.test(c.notes ?? "")) return true;
-  return c.started !== null && c.started === c.done;
+  return c.started === null || c.started === c.done;
 }
 
 /**
