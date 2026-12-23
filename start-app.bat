@@ -1,9 +1,9 @@
 @echo off
-title HQMS - Starting...
+title TQC - Starting...
 color 0A
 
 echo ================================================
-echo   HQMS - Hifzul Quran Management System
+echo   TQC - MIC Thahfeezul Qur'an College
 echo ================================================
 echo.
 
@@ -18,7 +18,7 @@ if %errorlevel% == 0 (
 echo.
 
 :: Start Next.js dev server
-echo [2/2] Starting HQMS web application...
+echo [2/2] Starting TQC web application...
 echo.
 echo ================================================
 echo   App running at: http://localhost:3000

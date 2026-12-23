@@ -1,7 +1,7 @@
-# HQMS Stars System Concept Analysis
+# TQC Stars System Concept Analysis
 
 ## Current Stars Architecture
-The current HQMS application implements a Stars system using a server-action-driven architecture (`lib/actions/stars.ts`). Users (Admins and Tutors) can award and remove stars for students. Tutors are restricted to awarding/removing stars only for students enrolled in their assigned classes. The business logic already correctly identifies Blue stars as positive and Black stars as negative/warnings.
+The current TQC application implements a Stars system using a server-action-driven architecture (`lib/actions/stars.ts`). Users (Admins and Tutors) can award and remove stars for students. Tutors are restricted to awarding/removing stars only for students enrolled in their assigned classes. The business logic already correctly identifies Blue stars as positive and Black stars as negative/warnings.
 
 ## Current Database Structure
 The system currently uses Drizzle ORM with PostgreSQL. The `student_stars` table is defined in `lib/db/schema/students.ts`:

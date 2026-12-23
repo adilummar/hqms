@@ -215,7 +215,7 @@ export function MeetingParticipantsPicker({
                 <span className="font-medium text-foreground">{c.username}</span>
                 {c.email && <span className="text-[11px] text-muted-foreground truncate">{c.email}</span>}
                 <span className="ml-auto text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
-                  HQMS staff
+                  TQC staff
                 </span>
               </label>
             ))

@@ -53,7 +53,7 @@ export function StaffMeetingPrintView({ meeting, attendees }: Props) {
         {/* Header */}
         <div className="text-center border-b-2 border-black pb-5 mb-6">
           <p className="text-xs uppercase tracking-widest font-sans font-semibold text-gray-600 mb-1">
-            Hifzul Quran Management System
+            MIC Thahfeezul Qur&apos;an College
           </p>
           <h1 className="text-2xl font-bold font-serif tracking-tight text-black uppercase">
             Staff Meeting Minutes & Resolutions

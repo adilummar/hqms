@@ -175,7 +175,7 @@ export default async function YearlyParentMeetingReportPage({ searchParams }: Pr
       </div>
 
       <div className="hidden print:block mb-6">
-        <p className="text-xs text-gray-500 uppercase tracking-wider">HQMS</p>
+        <p className="text-xs text-gray-500 uppercase tracking-wider">TQC</p>
         <h1 className="text-3xl font-bold text-gray-900 mt-1">Yearly Parent Meeting Report</h1>
         {selectedYear && <p className="text-sm text-gray-600 mt-1">{selectedYear.label}</p>}
       </div>

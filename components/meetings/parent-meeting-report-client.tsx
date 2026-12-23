@@ -40,7 +40,7 @@ export function ParentMeetingReportClient({
   allClasses,
   selectedClassId,
   formattedDate,
-  schoolName = "HQMS",
+  schoolName = "TQC",
 }: Props) {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");

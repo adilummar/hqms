@@ -1,6 +1,6 @@
-# HQMS PHASE 2 REQUIREMENTS ANALYSIS
+# TQC PHASE 2 REQUIREMENTS ANALYSIS
 
-This document provides a comprehensive audit of the current HQMS application against the Phase 2 business requirements. No code changes have been made yet.
+This document provides a comprehensive audit of the current TQC application against the Phase 2 business requirements. No code changes have been made yet.
 
 ---
 

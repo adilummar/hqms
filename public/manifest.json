@@ -1,7 +1,7 @@
 {
-  "name": "hqms",
-  "short_name": "HQMS",
-  "description": "Hifzul Quran Management System",
+  "name": "MIC TQC",
+  "short_name": "TQC",
+  "description": "Management system for MIC Thahfeezul Qur'an College",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",

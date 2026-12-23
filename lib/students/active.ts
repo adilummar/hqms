@@ -1,7 +1,7 @@
 /**
  * Shared "operational student" eligibility helpers.
  *
- * HQMS has two independent status fields:
+ * TQC has two independent status fields:
  *   - students.status          : "active" | "completed" | "discontinued"
  *   - enrollments.status       : "active" | "completed" | "withdrawn"  (per class + academic year)
  *

@@ -268,7 +268,7 @@ export default async function ParentMeetingReportPage({ searchParams }: Props) {
       </div>
 
       <div className="hidden print:block mb-6">
-        <p className="text-xs text-gray-500 uppercase tracking-wider">HQMS</p>
+        <p className="text-xs text-gray-500 uppercase tracking-wider">TQC</p>
         <h1 className="text-3xl font-bold text-gray-900 mt-1">Parent Meeting Report</h1>
       </div>
 

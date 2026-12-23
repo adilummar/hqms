@@ -102,7 +102,7 @@ export function RibbonCeremony({ children }: { children: React.ReactNode }) {
             <MicLogo className="h-12 w-12 [@media(min-height:700px)]:h-16 [@media(min-height:700px)]:w-16" />
             <ArabicName className="mt-4 h-auto w-full max-w-[320px] sm:max-w-[460px]" />
             <h1 className="mt-4 text-balance text-[26px] font-bold leading-tight sm:text-4xl [@media(min-width:1024px)_and_(min-height:800px)]:text-5xl">
-              Inauguration of MIC HQMS
+              Inauguration of MIC TQC
             </h1>
             <p className="mt-2 text-[15px] text-white/80 sm:text-lg">
               The management software of MIC Thahfeezul Qur&apos;an College

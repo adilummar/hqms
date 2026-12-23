@@ -1,7 +1,7 @@
 /**
  * juz-calculator.ts
  * 
- * Central utility for parsing page and juz progress according to HQMS business rules:
+ * Central utility for parsing page and juz progress according to TQC business rules:
  * - Normal Juz = 20 pages
  * - Juz 29 = 24 pages
  * - Juz 30 = 24 pages

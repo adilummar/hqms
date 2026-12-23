@@ -253,7 +253,7 @@ export const staffMeetingAttendance = pgTable(
   })
 );
 
-// External guests (not HQMS users). Belong to exactly one meeting; attendance is stored inline.
+// External guests (not TQC users). Belong to exactly one meeting; attendance is stored inline.
 export const staffMeetingExternalParticipants = pgTable(
   "staff_meeting_external_participants",
   {

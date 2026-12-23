@@ -9,7 +9,7 @@ import { MicLogo } from "@/components/ui/mic-logo";
 
 export const metadata: Metadata = {
   title: "Inauguration",
-  description: "Inauguration of MIC HQMS, the management software of MIC Thahfeezul Qur'an College.",
+  description: "Inauguration of MIC TQC, the management software of MIC Thahfeezul Qur'an College.",
 };
 
 const MODULES: { group: string; intro: string; items: { name: string; text: string; icon: LucideIcon }[] }[] = [
@@ -83,7 +83,7 @@ export default function InauguralPage() {
             The whole college, in one place.
           </h1>
           <p className="mt-6 max-w-2xl text-lg leading-relaxed text-white/85">
-            MIC HQMS brings Hifz, Madrasa and School together. Teachers record each day&apos;s work once, and the
+            MIC TQC brings Hifz, Madrasa and School together. Teachers record each day&apos;s work once, and the
             college, parents and students see it from their own accounts, on a phone or a computer.
           </p>
           <OpenSoftware className="mt-9 bg-[#e3b877] text-[#12372a] hover:bg-[#f0cd95]" />
@@ -137,7 +137,7 @@ export default function InauguralPage() {
       <footer className="relative overflow-hidden bg-[#12372a] text-white">
         <StarPattern className="opacity-40 [mask-image:linear-gradient(to_top_right,black,transparent_60%)]" />
         <div className="relative mx-auto flex max-w-6xl flex-col items-center px-6 py-16 text-center lg:py-20">
-          <h2 className="text-3xl font-bold lg:text-4xl">MIC HQMS is open</h2>
+          <h2 className="text-3xl font-bold lg:text-4xl">MIC TQC is open</h2>
           <OpenSoftware className="mt-7 bg-[#e3b877] text-[#12372a] hover:bg-[#f0cd95]" />
           <p className="mt-10 text-sm text-white/75">
             MIC Thahfeezul Qur&apos;an College, Udma West, Kasaragod, Kerala
